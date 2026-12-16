@@ -1,0 +1,110 @@
+/*
+ * 508 Compliance Check - report styling.
+ *
+ * @package    local_a11y508
+ * @copyright  2026 Sean Rugge
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
+.local-a11y508-scorecard {
+    margin: 1em 0;
+}
+
+.local-a11y508-score {
+    font-size: 2em;
+    font-weight: bold;
+    line-height: 1.1;
+}
+
+.local-a11y508-score-label {
+    display: block;
+    font-size: 0.45em;
+    font-weight: normal;
+}
+
+.local-a11y508-statusline,
+.local-a11y508-countline {
+    margin: 0.3em 0;
+}
+
+.a11y508-compliant {
+    color: #2e7d32;
+}
+
+.a11y508-noncompliant {
+    color: #c62828;
+}
+
+.local-a11y508-issue {
+    border-left: 4px solid #9e9e9e;
+    padding: 0.5em 1em;
+    margin: 0.75em 0;
+}
+
+.local-a11y508-issue.severity-critical {
+    border-left-color: #c62828;
+}
+
+.local-a11y508-issue.severity-major {
+    border-left-color: #ef6c00;
+}
+
+.local-a11y508-issue.severity-minor {
+    border-left-color: #f9a825;
+}
+
+.local-a11y508-issue.severity-manual {
+    border-left-color: #1565c0;
+}
+
+.local-a11y508-issue-head {
+    margin-bottom: 0.25em;
+}
+
+.local-a11y508-tag {
+    display: inline-block;
+    margin-left: 0.5em;
+    padding: 0 0.4em;
+    border: 1px solid currentColor;
+    border-radius: 3px;
+    font-size: 0.85em;
+}
+
+.local-a11y508-issue-item {
+    font-weight: bold;
+}
+
+.local-a11y508-issue-desc {
+    margin: 0.25em 0;
+}
+
+.local-a11y508-issue-fix {
+    margin: 0.25em 0;
+}
+
+.local-a11y508-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1em;
+    margin: 1em 0;
+}
+
+.local-a11y508-summary-item {
+    padding: 0.5em 1em;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+}
+
+.local-a11y508-coursestable {
+    width: 100%;
+}
+
+.local-a11y508-legend,
+.local-a11y508-note {
+    font-size: 0.85em;
+    color: #555;
+}
+
+.local-a11y508-form {
+    margin: 1em 0;
+}

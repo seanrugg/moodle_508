@@ -1,0 +1,77 @@
+{{!
+    508 Compliance Check - course report template.
+
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
+    @package    local_a11y508
+    @copyright  2026 Sean Rugge
+    @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+}}
+<section class="local-a11y508-report">
+    <h3>{{coursename}}</h3>
+
+    {{#hasreport}}
+    <div class="local-a11y508-scorecard">
+        <div class="local-a11y508-score {{statusclass}}">
+            <span class="local-a11y508-score-value">{{score}}</span>
+            <span class="local-a11y508-score-label">{{str_score}}</span>
+        </div>
+        <div class="local-a11y508-statusline">
+            <span class="local-a11y508-status {{statusclass}}">{{statustext}}</span>
+            &middot; {{str_lastrun}}: {{lastrun}}{{#lastrunby}} ({{str_lastrunby}}: {{lastrunby}}){{/lastrunby}}
+        </div>
+        <div class="local-a11y508-countline">
+            {{str_totalchecks}}: {{totalchecks}} &middot;
+            {{criticalcount}} {{str_criticalcount}} &middot;
+            {{majorcount}} {{str_majorcount}} &middot;
+            {{minorcount}} {{str_minorcount}} &middot;
+            {{manualcount}} {{str_manualcount}}
+        </div>
+    </div>
+
+    {{#issues}}
+    <div class="local-a11y508-issue severity-{{severity}}">
+        <div class="local-a11y508-issue-head">
+            <strong>{{checkname}}</strong>
+            <span class="local-a11y508-tag">{{str_wcag}} {{wcag}}</span>
+            <span class="local-a11y508-tag">{{severitytext}}</span>
+            <span class="local-a11y508-tag">{{itemtypeText}}</span>
+        </div>
+        <div class="local-a11y508-issue-item">
+            {{#itemurl}}<a href="{{{itemurl}}}">{{itemname}}</a>{{/itemurl}}{{^itemurl}}{{itemname}}{{/itemurl}}
+        </div>
+        <p class="local-a11y508-issue-desc">{{description}}</p>
+        <p class="local-a11y508-issue-fix"><strong>{{str_action}}:</strong> {{remediation}}</p>
+    </div>
+    {{/issues}}
+
+    {{^issues}}
+    <p class="local-a11y508-noissues">{{str_noissues}}</p>
+    {{/issues}}
+    {{/hasreport}}
+
+    {{^hasreport}}
+    <p class="local-a11y508-noreport">{{str_noreport}}</p>
+    {{/hasreport}}
+
+    <form action="{{formaction}}" method="post" class="local-a11y508-form">
+        <input type="hidden" name="sesskey" value="{{sesskey}}">
+        <input type="hidden" name="rerun" value="1">
+        <button type="submit" class="btn btn-secondary">{{runlabel}}</button>
+    </form>
+
+    <p><a href="{{{backurl}}}">&laquo; {{str_back}}</a></p>
+</section>
