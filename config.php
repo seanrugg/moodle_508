@@ -61,6 +61,28 @@ $GLOBALS['LOCAL_A11Y508_DEFAULTS'] = [
         'assignfeedback_file', 'assignfeedback_editpdf', 'assignfeedback_comments',
     ],
 
+    // Curriculum content only: content is checked when its author holds any
+    // of these capabilities in the course (editing and non-editing teachers,
+    // managers, admins). Forum posts, glossary entries, wiki pages and files
+    // in those activities written by anyone else are learner-generated and
+    // are not checked.
+    'staff_capabilities' => [
+        'moodle/course:manageactivities',
+        'moodle/grade:viewall',
+    ],
+
+    // File areas that only ever hold learner work: never inventoried.
+    // A trailing * matches any file area with that prefix.
+    'learner_file_areas' => [
+        'mod_data' => ['content'],
+        'mod_workshop' => ['submission_content', 'submission_attachment'],
+        'mod_lesson' => ['essay_responses'],
+        'question' => ['response_*'],
+    ],
+
+    // Components whose files are checked only when a staff member uploaded them.
+    'author_checked_file_components' => ['mod_forum', 'mod_glossary', 'mod_wiki'],
+
     // Courses per page on the site report.
     'sitereport_perpage' => 50,
 ];

@@ -32,10 +32,14 @@ supports natively · **Component:** `local_a11y508` · **Maturity:** alpha (0.2.
 
 ### What is checked
 
-Every rich-text area in the course: course summary, section summaries, every
+**Curriculum content only.** Content written by course staff is checked;
+learner-generated content (student forum posts, glossary entries and wiki
+pages, submissions, database entries, quiz responses) is not.
+
+Every rich-text area of the course's instructional content: course summary, section summaries, every
 activity and resource description (including Text and media areas), Page
 content, Book chapters, Lesson pages, Wiki pages, Glossary entries, Forum
-posts, Assignment instructions, Quiz questions (text, feedback and answers,
+posts (staff-written), Assignment instructions, Quiz questions (text, feedback and answers,
 including questions in shared question banks), and Text blocks. Documents and
 media files are found anywhere in the course's content areas.
 

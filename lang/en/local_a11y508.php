@@ -133,6 +133,7 @@ $string['scoreexplain'] = '{$a->passed} of {$a->total} potential issues passed a
 $string['resultauto'] = '{$a->failed} of {$a->total} failed ({$a->pct}% passed)';
 $string['resultnone'] = 'Nothing to evaluate';
 $string['resultmanual'] = '{$a} to review';
+$string['curriculumonly'] = 'Curriculum content only: content written by course staff is checked. Learner-generated content (forum posts, glossary entries and wiki pages written by students, submissions, database entries and quiz responses) is not checked.';
 $string['checkpassed'] = 'Every element evaluated by this check passed.';
 $string['item'] = 'Item to fix';
 $string['itemtype'] = 'Type';

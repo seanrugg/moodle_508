@@ -167,4 +167,14 @@ class checker_test extends \basic_testcase {
         $this->assertSame(0, checker::compute_score(4, 4));
         $this->assertSame(0, checker::compute_score(4, 9), 'Failures are capped at opportunities.');
     }
+
+    public function test_learner_file_areas_are_excluded(): void {
+        $areas = ['mod_data' => ['content'], 'question' => ['response_*'], 'mod_lesson' => ['essay_responses']];
+        $this->assertTrue(content_collector::is_learner_area('mod_data', 'content', $areas));
+        $this->assertTrue(content_collector::is_learner_area('question', 'response_attachments', $areas));
+        $this->assertTrue(content_collector::is_learner_area('mod_lesson', 'essay_responses', $areas));
+        $this->assertFalse(content_collector::is_learner_area('question', 'questiontext', $areas));
+        $this->assertFalse(content_collector::is_learner_area('mod_lesson', 'page_contents', $areas));
+        $this->assertFalse(content_collector::is_learner_area('mod_page', 'content', $areas));
+    }
 }

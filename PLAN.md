@@ -105,6 +105,11 @@ general feedback, answers, answer feedback; pinned or latest version; shared
 document / media file in the course context and below, except learner and
 system areas. Plain-text content is skipped (it cannot contain markup).
 
+Curriculum content only (decided 2026-12-17): learner-generated content is
+excluded. Forum posts, glossary entries and wiki pages count only when a
+staff member (manageactivities or grade:viewall in the course) wrote them;
+individual and group wikis are skipped; learner file areas are skipped.
+
 Not yet: random-question pools (questions not placed in a quiz), Database
 activity templates and entries, Feedback / Survey items, Workshop
 instructions beyond the description, blocks other than Text blocks, H5P
@@ -192,8 +197,10 @@ the course is **not compliant** despite the 97.
    need a person. The report says so and lists those items separately.
 2. **Wiki pages** are checked from their rendered cache, which Moodle
    refreshes on view; a page edited and never viewed may be stale.
-3. **Forum posts** include learner posts. Teachers can edit them but may not
-   want to; a setting to limit to staff posts is a candidate for v0.3.
+3. **Authorship decides curriculum vs learner content.** Content written by
+   a teacher who has since left the course (no staff role) is treated as
+   learner content and skipped. Collaborative wiki pages last edited by a
+   student are skipped even if a teacher wrote them first.
 4. **Quiz question links** open the question editor in the quiz's context;
    the user needs edit rights on the question's bank.
 5. **Moodle 5.3 on MariaDB 11.4 / PostgreSQL 17** was not available in the
@@ -211,5 +218,6 @@ plugins whose folder name is invalid).
 ## 15. Open items
 
 - Confirm on the CDET test instance (Moodle 5.3.1, MariaDB).
-- Decide whether learner forum posts should count toward the score.
+- Confirm the staff definition (manageactivities or grade:viewall) fits
+  CDET's role setup.
 

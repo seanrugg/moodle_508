@@ -40,9 +40,26 @@ nothing to evaluate scores 100%. Manual-review items never enter the score.
 Every check runs over every rich-text item in the course: course summary,
 section summaries, every activity's description (including Text and media
 areas), Page content, Book chapters, Lesson pages, Wiki pages, Glossary
-entries, Forum posts, Assignment activity instructions, Quiz questions
+entries and Forum posts (staff-written), Assignment activity instructions, Quiz questions
 (question text, general feedback, answers and answer feedback, including
 questions held in shared question banks), and Text blocks on the course page.
+
+## Curriculum content only
+
+Only content written by course staff is checked: users who hold
+`moodle/course:manageactivities` or `moodle/grade:viewall` in the course
+(editing and non-editing teachers, managers, admins; configurable as
+`staff_capabilities` in `config.php`). Learner-generated content is excluded:
+
+- forum posts, glossary entries and wiki pages not written by staff;
+- individual and group wikis (learner workspaces);
+- assignment submissions and feedback, database entries, workshop
+  submissions, lesson essay answers, quiz responses;
+- files in learner-only areas (`learner_file_areas`), and files in forum,
+  glossary and wiki areas not uploaded by staff.
+
+Content written by someone who no longer holds a staff role in the course is
+treated as learner content and is not checked.
 
 ## Checks
 

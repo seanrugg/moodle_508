@@ -25,8 +25,8 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_a11y508';
-$plugin->version   = 2026121700;   // YYYYMMDDXX.
+$plugin->version   = 2026121701;   // YYYYMMDDXX.
 $plugin->requires  = 2024100700;   // Moodle 4.5 (branch date 20241007).
 $plugin->supported = [450, 530];   // Moodle 4.5 through 5.3.
 $plugin->maturity  = MATURITY_ALPHA;
-$plugin->release   = '0.2.0 (Build: 2026121700)';
+$plugin->release   = '0.2.1 (Build: 2026121701)';

@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.2.1-alpha (2026-12-17)
+
+### Changed
+- **Curriculum content only.** Learner-generated content is no longer
+  checked: forum posts, glossary entries and wiki pages count only when
+  written by course staff; individual and group wikis are skipped; files in
+  learner areas (database entries, workshop submissions, lesson essays, quiz
+  responses) and learner-uploaded forum / glossary / wiki files are skipped.
+  Staff = `moodle/course:manageactivities` or `moodle/grade:viewall` in the
+  course (configurable in `config.php`).
+- Course report states that only curriculum content is checked.
+
 ## 0.2.0-alpha (2026-12-17)
 
 Fixes the installation failure and implements the full requirements.

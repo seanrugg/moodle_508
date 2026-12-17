@@ -134,7 +134,9 @@ class checker {
         $manual = $collector->get_manual_items(
             $defaults['document_extensions'] ?? [],
             $defaults['media_extensions'] ?? [],
-            $defaults['excluded_file_components'] ?? []
+            $defaults['excluded_file_components'] ?? [],
+            $defaults['learner_file_areas'] ?? [],
+            $defaults['author_checked_file_components'] ?? []
         );
         foreach ($manual as $m) {
             $stats[$m['checkcode']] = $stats[$m['checkcode']] ?? ['opportunities' => 0, 'failures' => 0];

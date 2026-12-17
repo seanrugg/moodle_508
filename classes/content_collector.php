@@ -30,6 +30,15 @@ defined('MOODLE_INTERNAL') || die();
  *   from markup (document and media files anywhere in the course, and
  *   packaged or external content: SCORM, H5P, IMS content, external tools).
  *
+ * Curriculum content only. Learner-generated content is excluded:
+ * - forum posts, glossary entries and wiki pages are checked only when a
+ *   course staff member wrote them (see is_staff());
+ * - individual and group wikis are learner workspaces and are skipped;
+ * - assignment submissions and feedback, database entries, workshop
+ *   submissions, lesson essay answers and quiz responses are never read;
+ * - files are skipped in learner areas, and in forum, glossary and wiki
+ *   areas unless a staff member uploaded them.
+ *
  * Each item carries a link to the place where it is edited, so the report
  * can send the user straight to the thing that needs fixing.
  *
@@ -57,6 +66,12 @@ class content_collector {
     /** @var array Collected HTML items. */
     protected $items = [];
 
+    /** @var string[] Capabilities that make an author course staff. */
+    protected $staffcaps;
+
+    /** @var array userid => bool cache for is_staff(). */
+    protected $staffcache = [];
+
     /**
      * Constructor.
      *
@@ -65,6 +80,28 @@ class content_collector {
     public function __construct(int $courseid) {
         $this->course = get_course($courseid);
         $this->modinfo = get_fast_modinfo($this->course);
+        $this->staffcaps = checker::defaults()['staff_capabilities']
+            ?? ['moodle/course:manageactivities', 'moodle/grade:viewall'];
+    }
+
+    /**
+     * Whether a user is course staff (wrote curriculum, not learner work).
+     *
+     * A user who no longer holds a staff role in the course is treated as
+     * a learner, so content written by a departed teacher is not checked.
+     *
+     * @param int $userid
+     * @return bool
+     */
+    public function is_staff(int $userid): bool {
+        if ($userid <= 0) {
+            return false;
+        }
+        if (!isset($this->staffcache[$userid])) {
+            $context = \context_course::instance($this->course->id);
+            $this->staffcache[$userid] = has_any_capability($this->staffcaps, $context, $userid);
+        }
+        return $this->staffcache[$userid];
     }
 
     /**
@@ -274,7 +311,9 @@ class content_collector {
     }
 
     /**
-     * Wiki pages (the rendered page content).
+     * Wiki pages (the rendered page content) in collaborative, whole-class
+     * wikis, last edited by staff. Individual and group subwikis are
+     * learner workspaces and are skipped.
      */
     protected function collect_wikis(): void {
         global $DB;
@@ -283,11 +322,16 @@ class content_collector {
             return;
         }
         [$insql, $params] = $DB->get_in_or_equal(array_keys($cms), SQL_PARAMS_NAMED);
-        $sql = "SELECT p.id, p.title, p.cachedcontent, s.wikiid
+        $sql = "SELECT p.id, p.title, p.cachedcontent, p.userid, s.wikiid
                   FROM {wiki_pages} p
                   JOIN {wiki_subwikis} s ON s.id = p.subwikiid
-                 WHERE s.wikiid $insql";
+                 WHERE s.wikiid $insql
+                   AND s.userid = 0
+                   AND s.groupid = 0";
         foreach ($DB->get_records_sql($sql, $params) as $row) {
+            if (!$this->is_staff((int) $row->userid)) {
+                continue;
+            }
             $cm = $cms[$row->wikiid];
             $this->add('wikipage', $row->id, self::name($cm, $row->title),
                 new \moodle_url('/mod/wiki/edit.php', ['pageid' => $row->id]),
@@ -296,13 +340,16 @@ class content_collector {
     }
 
     /**
-     * Glossary entries.
+     * Glossary entries written by staff.
      */
     protected function collect_glossaries(): void {
         $cms = $this->instances('glossary');
         $rows = self::rows_for('glossary_entries', 'glossaryid', array_keys($cms),
-            'id, glossaryid, concept, definition, definitionformat');
+            'id, glossaryid, userid, concept, definition, definitionformat');
         foreach ($rows as $row) {
+            if (!$this->is_staff((int) $row->userid)) {
+                continue;
+            }
             $cm = $cms[$row->glossaryid];
             $this->add('glossaryentry', $row->id, self::name($cm, $row->concept),
                 new \moodle_url('/mod/glossary/edit.php', ['cmid' => $cm->id, 'id' => $row->id]),
@@ -311,7 +358,8 @@ class content_collector {
     }
 
     /**
-     * Forum posts (all posts, including replies).
+     * Forum posts written by staff (announcements, discussion prompts and
+     * staff replies). Learner posts are not checked.
      */
     protected function collect_forums(): void {
         global $DB;
@@ -320,11 +368,14 @@ class content_collector {
             return;
         }
         [$insql, $params] = $DB->get_in_or_equal(array_keys($cms), SQL_PARAMS_NAMED);
-        $sql = "SELECT p.id, p.subject, p.message, p.messageformat, d.forum
+        $sql = "SELECT p.id, p.userid, p.subject, p.message, p.messageformat, d.forum
                   FROM {forum_posts} p
                   JOIN {forum_discussions} d ON d.id = p.discussion
                  WHERE d.forum $insql";
         foreach ($DB->get_records_sql($sql, $params) as $row) {
+            if (!$this->is_staff((int) $row->userid)) {
+                continue;
+            }
             $cm = $cms[$row->forum];
             $this->add('forumpost', $row->id, self::name($cm, $row->subject),
                 new \moodle_url('/mod/forum/post.php', ['edit' => $row->id]),
@@ -442,9 +493,12 @@ class content_collector {
      * @param array $docexts Document extensions (lower case).
      * @param array $mediaexts Media extensions (lower case).
      * @param array $excludedcomponents File components that hold learner or system files.
+     * @param array $learnerareas component => file areas that only hold learner work.
+     * @param array $authorchecked Components whose files count only when staff uploaded them.
      * @return array Items: checkcode, wcag, itemtype, itemid, itemname, itemurl, detail.
      */
-    public function get_manual_items(array $docexts, array $mediaexts, array $excludedcomponents): array {
+    public function get_manual_items(array $docexts, array $mediaexts, array $excludedcomponents,
+            array $learnerareas = [], array $authorchecked = []): array {
         global $DB;
         $items = [];
 
@@ -462,7 +516,7 @@ class content_collector {
             $exclude = "AND f.component $notin";
             $params += $exparams;
         }
-        $sql = "SELECT f.id, f.filename, f.component, cx.contextlevel, cx.instanceid
+        $sql = "SELECT f.id, f.filename, f.component, f.filearea, f.userid, cx.contextlevel, cx.instanceid
                   FROM {files} f
                   JOIN {context} cx ON cx.id = f.contextid
                  WHERE (cx.id = :coursectx OR " . $DB->sql_like('cx.path', ':pathlike') . ")
@@ -471,6 +525,12 @@ class content_collector {
                    $exclude";
         $seen = [];
         foreach ($DB->get_records_sql($sql, $params) as $file) {
+            if (self::is_learner_area($file->component, $file->filearea, $learnerareas)) {
+                continue;
+            }
+            if (in_array($file->component, $authorchecked, true) && !$this->is_staff((int) $file->userid)) {
+                continue;
+            }
             $ext = strtolower(pathinfo($file->filename, PATHINFO_EXTENSION));
             if (in_array($ext, $docexts, true)) {
                 $checkcode = 'document_files';
@@ -530,5 +590,24 @@ class content_collector {
         }
 
         return $items;
+    }
+
+    /**
+     * Whether a file area holds only learner work.
+     *
+     * @param string $component
+     * @param string $filearea
+     * @param array $learnerareas component => file areas (a trailing * matches a prefix)
+     * @return bool
+     */
+    public static function is_learner_area(string $component, string $filearea, array $learnerareas): bool {
+        foreach ($learnerareas[$component] ?? [] as $pattern) {
+            if (substr($pattern, -1) === '*'
+                    ? strpos($filearea, substr($pattern, 0, -1)) === 0
+                    : $filearea === $pattern) {
+                return true;
+            }
+        }
+        return false;
     }
 }
