@@ -1,120 +1,116 @@
 # 508 Compliance Check for Moodle
 
-A Moodle plugin that runs a **Section 508 / WCAG accessibility compliance
-check** on a course and reports the results to the user who runs it: a
-compliance score, the content items that need fixing (with links straight to
-them), and the action needed to correct each issue. Site administrators get a
-site-wide report covering every course in the instance.
+A Moodle plugin that runs a **Section 508 / WCAG accessibility check** on a
+whole course and reports the result: a compliance score, every item that
+needs fixing with a link straight to its editor, and the action needed.
+Site administrators get a site-wide report and can notify course staff.
 
-**Compatibility:** Moodle 4.5.x – 5.3.x · **Component:** `local_a11y508` ·
-**Maturity:** alpha (0.1.0)
+**Compatibility:** Moodle 4.5.x – 5.3.x · **Databases:** every database Moodle
+supports natively · **Component:** `local_a11y508` · **Maturity:** alpha (0.2.0)
 
 ## Features
 
-- **Course report** (`/local/a11y508/check.php?id=<courseid>`)
-  - Compliance score (0–100) and compliant / not-compliant status.
-  - Every issue listed with its WCAG reference, severity, a link to the exact
-    content item that needs fixing (section, page, or file resource), and the
-    action needed to correct it.
-  - Manual-review items (media captions, document tagging) listed separately —
-    they cannot be verified automatically and do not affect the score.
-  - Run or re-run the check at any time; results are stored so the report
-    always shows when it was last run and by whom.
-- **Site report** (Site administration > Plugins > Local plugins > *508
-  compliance: all courses*)
-  - Compliance score and last-run time for every course in the instance.
-  - Totals: compliant courses, not-compliant courses, courses without a
-    report, and the average score.
-  - "Run check on all courses" with a time budget; run it again to continue.
-- **Checks (v0.1):** image alt text (WCAG 1.1.1), heading structure (1.3.1),
-  descriptive link text (2.4.4), iframe titles (2.4.1), table headers (1.3.1),
-  media captions (1.2.2, manual), document accessibility (1.1.1, manual).
-  See [docs/checks-catalog.md](docs/checks-catalog.md).
-- **Configurable scoring:** compliance threshold and whether critical issues
-  block compliance (Site administration > Plugins > Local plugins > *508
-  Compliance Check*).
+### Course report
+
+`/local/a11y508/check.php?id=<courseid>`, also in the course's **More** menu.
+
+- **Compliance score**: the percentage of potential issues that passed. Every
+  image, link, heading transition, frame and data table the checks evaluate
+  is one potential issue. The score is rounded down, so any failure keeps a
+  course below 100%.
+- **Compliant / not compliant** status from a configurable threshold, with
+  any critical (WCAG Level A) issue blocking compliance by default.
+- **Results by check**: one collapsible section per check with its WCAG
+  reference, severity, pass rate and the action needed, plus a table of every
+  item to fix. Each item links straight to the place where it is edited
+  (section, activity settings, book chapter, lesson page, wiki page, glossary
+  entry, forum post, quiz question, and so on).
+- **Manual review**: documents, media, SCORM, H5P, IMS packages and external
+  tools are listed for a person to check. They never change the score.
+- Available to teachers, non-editing teachers, managers, course creators and
+  site administrators.
+
+### What is checked
+
+Every rich-text area in the course: course summary, section summaries, every
+activity and resource description (including Text and media areas), Page
+content, Book chapters, Lesson pages, Wiki pages, Glossary entries, Forum
+posts, Assignment instructions, Quiz questions (text, feedback and answers,
+including questions in shared question banks), and Text blocks. Documents and
+media files are found anywhere in the course's content areas.
+
+Checks: image alt text (WCAG 1.1.1), heading structure (1.3.1), link text
+(2.4.4), frame titles (2.4.1), table headers (1.3.1), plus manual review of
+media captions (1.2.2), documents (1.1.1) and packaged content (4.1.2).
+See [docs/checks-catalog.md](docs/checks-catalog.md).
+
+### Site report
+
+Site administration > Reports > **508 compliance: all courses**.
+
+- Totals: courses, courses with compliance issues, compliant, not compliant,
+  not checked yet, average score.
+- Per course: score, status, issue counts, last run, who ran it, when staff
+  were last notified. Filter, sort, search and page through courses.
+- **Run check** on selected or all courses (runs in the background on cron).
+- **Notify staff** of selected courses: choose the roles (any role assignable
+  in a course, including custom roles), edit the subject and message, and
+  send. Only users **enrolled** in the course who hold a selected role are
+  notified. The default message links to the course and its 508 report.
 
 ## Requirements
 
-- Moodle 4.5 or higher (tested range: 4.5 – 5.3).
-- No external dependencies; uses PHP's built-in DOMDocument.
+- Moodle 4.5 or later, up to 5.3.
+- Cron running (for site-wide checks and message delivery).
+- No external services or dependencies.
 
 ## Installation
 
-1. Copy this repository's contents into your Moodle plugin directory, making
-   sure the destination folder is named **`a11y508`**:
+1. Put the plugin in a folder named **`a11y508`**:
    - Moodle 4.5 – 5.0: `<moodle>/local/a11y508/`
    - Moodle 5.1+: `<moodle>/public/local/a11y508/`
 
    ```bash
-   git clone https://github.com/seanrugg/moodle_508.git /path/to/moodle/local/a11y508
+   git clone https://github.com/seanrugg/moodle_508.git /path/to/moodle/public/local/a11y508
    ```
-
-   Moodle silently ignores plugins whose folder name is invalid, and plugin
-   names must start with a lowercase letter — that is why the component is
-   `local_a11y508` ("a11y" is the accessibility numeronym) rather than
-   `local_508check`.
-2. Log in as Site Administrator and complete the upgrade
-   (Site administration > Notifications, or Plugins > Overview).
-3. Optionally adjust the scoring settings under Site administration > Plugins
-   > Local plugins > *508 Compliance Check*.
-
-## Usage
-
-### Course report
-
-Teachers, course creators, managers, and site administrators can run the
-check inside a course at:
-
-```
-https://your-moodle/local/a11y508/check.php?id=<courseid>
-```
-
-(The course id is the `id` parameter in the course URL.) The page shows the
-latest stored report, with a button to run or re-run the check.
-
-### Site report
-
-Site administrators find it under:
-
-```
-Site administration > Plugins > Local plugins > 508 compliance: all courses
-```
-
-It lists every course with its score, status, last-run time, and issue
-counts, plus site totals. Each row links to that course's report.
-
-## Scoring
-
-- Every (content item × automated check) pair is one check. The score is the
-  percentage of checks that found nothing wrong.
-- Manual-review items (captions, document tagging) are listed but excluded
-  from the score — they are a review backlog, not verdicts.
-- A course is **compliant** when its score is at or above the configured
-  threshold (default 90) and — with the default settings — it has no critical
-  (WCAG Level A) issues, because Section 508 requires all Level A success
-  criteria to be met.
-
-Both values are configurable; see `config.php` for code-level defaults.
+2. Site administration > Notifications to install.
+3. Review the settings: Site administration > Plugins > Local plugins >
+   **508 Compliance Check** (threshold, critical-blocks, default notification
+   roles, subject and message).
+4. To let managers or other roles use the site report or send notices, grant
+   `local/a11y508:adminreport` and `local/a11y508:notify` (system context).
 
 ## Capabilities
 
-| Capability | Context | Default roles |
+| Capability | Context | Default |
 |---|---|---|
-| `local/a11y508:view` | course | teacher, editingteacher, coursecreator, manager |
-| `local/a11y508:run` | course | teacher, editingteacher, coursecreator, manager |
-| `local/a11y508:adminreport` | system | none (site administrators hold all capabilities) |
+| `local/a11y508:view` | course | editingteacher, teacher, coursecreator, manager |
+| `local/a11y508:run` | course | editingteacher, teacher, coursecreator, manager |
+| `local/a11y508:adminreport` | system | site administrators only |
+| `local/a11y508:notify` | system | site administrators only |
 
-## Development
+## Notification placeholders
 
-- The repository root is the plugin root. See `PLAN.md` for the full design
-  and delivery plan, and `CLAUDE.md` for the project specification.
-- Unit tests for the check analyzers live in `tests/checker_test.php`
-  (they are pure — no database needed).
-- Check analyzers implement `local_a11y508\checks\check_interface` and must
-  stay pure (no database or global state inside `analyze_html()`).
+`{coursename}` `{courseshortname}` `{courseurl}` `{reporturl}` `{score}`
+`{status}` `{critical}` `{major}` `{minor}` `{manual}` `{lastrun}` `{sitename}`
+
+Notices go through the Moodle message API, so each user's notification
+preferences (web, email, mobile) apply.
+
+## Privacy
+
+The plugin stores who ran each check and who sent each notice. A privacy
+deletion request anonymises those references and keeps the course's
+compliance history.
+
+## Testing
+
+`tests/checker_test.php` covers the analyzers and scoring:
+
+```bash
+vendor/bin/phpunit --filter local_a11y508
+```
 
 ## License
 
-Copyright 2026 Sean Rugge and contributors. Released under the GNU General
-Public License, version 3 or later (see `LICENSE`).
+GNU GPL v3 or later.

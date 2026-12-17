@@ -41,29 +41,20 @@ class heading_structure extends abstract_check {
         return 'heading_structure';
     }
 
-    public static function analyze_html(string $html): array {
-        $dom = self::load_dom($html);
-        if ($dom === null) {
-            return [];
-        }
-        $xpath = self::get_xpath($dom);
+    public static function analyze(\DOMXPath $xpath): array {
         $issues = [];
         // The XPath union returns nodes in document order.
         $nodes = $xpath->query('//h1 | //h2 | //h3 | //h4 | //h5 | //h6');
-        if ($nodes === false) {
-            return [];
-        }
         $previouslevel = 0;
         foreach ($nodes as $node) {
             /** @var \DOMElement $node */
             $level = (int) substr($node->nodeName, 1);
             if ($previouslevel > 0 && $level > $previouslevel + 1) {
-                $issues[] = [
-                    'detail' => 'h' . $previouslevel . ' followed by h' . $level,
-                ];
+                $issues[] = ['detail' => 'h' . $previouslevel . ' followed by h' . $level];
             }
             $previouslevel = $level;
         }
-        return $issues;
+        // Every heading after the first is one level transition that can skip.
+        return ['opportunities' => max(0, $nodes->length - 1), 'issues' => $issues];
     }
 }

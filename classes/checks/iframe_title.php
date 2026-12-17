@@ -40,24 +40,13 @@ class iframe_title extends abstract_check {
         return 'iframe_title';
     }
 
-    public static function analyze_html(string $html): array {
-        $dom = self::load_dom($html);
-        if ($dom === null) {
-            return [];
-        }
-        $xpath = self::get_xpath($dom);
+    public static function analyze(\DOMXPath $xpath): array {
         $issues = [];
-        $nodes = $xpath->query('//iframe[not(@title)]');
-        if ($nodes === false) {
-            return [];
-        }
-        foreach ($nodes as $node) {
+        foreach ($xpath->query("//iframe[not(@title) or normalize-space(@title) = '']") as $node) {
             /** @var \DOMElement $node */
             $src = $node->getAttribute('src');
-            $issues[] = [
-                'detail' => $src !== '' ? $src : '(iframe without a src attribute)',
-            ];
+            $issues[] = ['detail' => $src !== '' ? $src : '(iframe without a src attribute)'];
         }
-        return $issues;
+        return ['opportunities' => self::count($xpath, '//iframe'), 'issues' => $issues];
     }
 }

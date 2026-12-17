@@ -58,4 +58,13 @@ $capabilities = [
         'contextlevel' => CONTEXT_SYSTEM,
         'archetypes' => [],
     ],
+
+    // Ability to send compliance notifications to course staff from the
+    // site report. Granted to no role by default (site admins hold it).
+    'local/a11y508:notify' => [
+        'captype' => 'write',
+        'contextlevel' => CONTEXT_SYSTEM,
+        'riskbitmask' => RISK_SPAM,
+        'archetypes' => [],
+    ],
 ];

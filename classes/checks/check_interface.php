@@ -80,14 +80,31 @@ interface check_interface {
     public static function get_remediation(): string;
 
     /**
-     * Analyse an HTML content fragment and return the issues found.
+     * Analyse a parsed content item.
      *
-     * Each returned issue is an array with at least a 'detail' key that
-     * describes the specific finding (the engine turns it into the final
-     * issue description via a language string).
+     * Returns the number of opportunities (elements the check evaluated,
+     * each of which could have failed) and the issues found. Each issue is
+     * an array with at least a 'detail' key describing the finding. The
+     * score is computed from opportunities and issues across all checks.
+     *
+     * @param \DOMXPath $xpath XPath over the parsed content item.
+     * @return array ['opportunities' => int, 'issues' => array[]]
+     */
+    public static function analyze(\DOMXPath $xpath): array;
+
+    /**
+     * Convenience wrapper: parse an HTML fragment and return only its issues.
      *
      * @param string $html The content to analyse.
      * @return array List of issue arrays.
      */
     public static function analyze_html(string $html): array;
+
+    /**
+     * Convenience wrapper: parse an HTML fragment and return its opportunity count.
+     *
+     * @param string $html The content to analyse.
+     * @return int
+     */
+    public static function count_opportunities(string $html): int;
 }

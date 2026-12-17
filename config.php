@@ -52,4 +52,15 @@ $GLOBALS['LOCAL_A11Y508_DEFAULTS'] = [
     'media_extensions' => [
         'mp4', 'mov', 'avi', 'mkv', 'webm', 'mp3', 'm4a', 'wav', 'ogg', 'oga',
     ],
+
+    // File components never inventoried: learner submissions, feedback
+    // files, user files and backups are not course content.
+    'excluded_file_components' => [
+        'user', 'backup',
+        'assignsubmission_file', 'assignsubmission_onlinetext',
+        'assignfeedback_file', 'assignfeedback_editpdf', 'assignfeedback_comments',
+    ],
+
+    // Courses per page on the site report.
+    'sitereport_perpage' => 50,
 ];

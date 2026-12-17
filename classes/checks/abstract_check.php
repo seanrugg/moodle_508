@@ -19,7 +19,7 @@
  *
  * Provides the shared DOM loading helper and the language-string
  * accessors. Subclasses declare their code, WCAG reference, severity and
- * automation status, and implement analyze_html().
+ * automation status, and implement analyze().
  *
  * @package    local_a11y508
  * @copyright  2026 Sean Rugge
@@ -61,16 +61,27 @@ abstract class abstract_check implements check_interface {
         return get_string('remediation_' . static::get_code(), 'local_a11y508');
     }
 
+    public static function analyze_html(string $html): array {
+        $xpath = self::xpath_for($html);
+        return $xpath ? static::analyze($xpath)['issues'] : [];
+    }
+
+    public static function count_opportunities(string $html): int {
+        $xpath = self::xpath_for($html);
+        return $xpath ? (int) static::analyze($xpath)['opportunities'] : 0;
+    }
+
     /**
-     * Load an HTML fragment into a DOMDocument.
+     * Parse an HTML fragment once and return an XPath over it.
      *
-     * Returns null when the fragment is empty or cannot be parsed, so
-     * callers can skip it gracefully.
+     * The engine calls this once per content item and hands the same XPath
+     * to every check. Returns null when the fragment is empty or cannot be
+     * parsed, so callers can skip it.
      *
      * @param string $html The fragment to load.
-     * @return \DOMDocument|null
+     * @return \DOMXPath|null
      */
-    protected static function load_dom(string $html): ?\DOMDocument {
+    public static function xpath_for(string $html): ?\DOMXPath {
         if (trim($html) === '') {
             return null;
         }
@@ -82,19 +93,18 @@ abstract class abstract_check implements check_interface {
         );
         libxml_clear_errors();
         libxml_use_internal_errors($previous);
-        if (!$loaded) {
-            return null;
-        }
-        return $dom;
+        return $loaded ? new \DOMXPath($dom) : null;
     }
 
     /**
-     * Create a DOMXPath for a loaded document.
+     * Count the nodes matching an XPath expression.
      *
-     * @param \DOMDocument $dom The document to query.
-     * @return \DOMXPath
+     * @param \DOMXPath $xpath
+     * @param string $expression
+     * @return int
      */
-    protected static function get_xpath(\DOMDocument $dom): \DOMXPath {
-        return new \DOMXPath($dom);
+    protected static function count(\DOMXPath $xpath, string $expression): int {
+        $nodes = $xpath->query($expression);
+        return $nodes === false ? 0 : $nodes->length;
     }
 }

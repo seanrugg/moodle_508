@@ -15,6 +15,35 @@ levels A and AA by reference. The plugin maps WCAG levels to severities:
 | AAA | **minor** | Not required by Section 508; best practice |
 | (unverifiable) | **manual** | Cannot be decided from markup; flagged for human review, excluded from the score |
 
+## Scoring: opportunities and failures
+
+Every automated check counts its **opportunities**: the elements it evaluated,
+each of which could have failed. The score is a true percentage:
+
+```
+score = floor(100 × (opportunities − failures) / opportunities)
+```
+
+Rounding down means a course with any failure never shows 100%. A course with
+nothing to evaluate scores 100%. Manual-review items never enter the score.
+
+| Check | One opportunity is |
+|---|---|
+| img_alt | each `<img>` |
+| heading_structure | each heading after the first in a content item (each level transition) |
+| link_text | each `<a href>` |
+| iframe_title | each `<iframe>` |
+| table_headers | each data table (`<table>` not marked `role="presentation"` / `role="none"`) |
+
+## Where checks run
+
+Every check runs over every rich-text item in the course: course summary,
+section summaries, every activity's description (including Text and media
+areas), Page content, Book chapters, Lesson pages, Wiki pages, Glossary
+entries, Forum posts, Assignment activity instructions, Quiz questions
+(question text, general feedback, answers and answer feedback, including
+questions held in shared question banks), and Text blocks on the course page.
+
 ## Checks
 
 ### img_alt — Image alternative text
@@ -22,7 +51,6 @@ levels A and AA by reference. The plugin maps WCAG levels to severities:
 - **WCAG:** 1.1.1 Non-text Content (Level A) · **Severity:** critical · **Automated**
 - **Detects:** `<img>` elements with no `alt` attribute. An empty `alt=""` is
   accepted as a decorative image.
-- **Where it runs:** section summaries, page resources.
 - **Remediation:** add `alt` text describing the content or purpose of the
   image; use `alt=""` for purely decorative images.
 
@@ -32,34 +60,32 @@ levels A and AA by reference. The plugin maps WCAG levels to severities:
 - **Detects:** heading levels that skip (for example `h1` followed by `h3`).
   A content fragment that starts partway through a document is not penalised
   for its first heading.
-- **Where it runs:** section summaries, page resources.
 - **Remediation:** make heading levels increase by one at a time; use CSS for
   font size / weight, never skipped heading levels.
 
 ### link_text — Descriptive link text
 
-- **WCAG:** 2.4.4 Link Purpose (In Context) (Level AA) · **Severity:** major · **Automated**
-- **Detects:** links with no accessible name (no text, `aria-label`, `title`,
-  or image with `alt`), and generic labels such as "click here", "here",
-  "read more", "more", "details", "link", "go".
-- **Where it runs:** section summaries, page resources.
+- **WCAG:** 2.4.4 Link Purpose (In Context) (Level A) · **Severity:** critical · **Automated**
+- **Detects:** links (`<a href>`) with no accessible name (no text,
+  `aria-label`, `title`, or image with `alt`), and generic labels such as
+  "click here", "here", "read more", "more", "details", "link", "go"
+  (trailing punctuation ignored). A generic label is accepted when the link
+  has a descriptive `aria-label`. Anchors without `href` are not links.
 - **Remediation:** use short, descriptive link text that makes sense out of
   context ("View the course syllabus", not "click here").
 
 ### iframe_title — Embedded frame title
 
 - **WCAG:** 2.4.1 Bypass Blocks (Level A) · **Severity:** critical · **Automated**
-- **Detects:** `<iframe>` elements with no `title` attribute.
-- **Where it runs:** section summaries, page resources.
+- **Detects:** `<iframe>` elements with no `title` attribute, or a blank one.
 - **Remediation:** add a `title` attribute describing the frame's content.
 
 ### table_headers — Table headers
 
 - **WCAG:** 1.3.1 Info and Relationships (Level A) · **Severity:** critical · **Automated**
-- **Detects:** `<table>` elements containing no `<th>` header cells.
-- **Known limitation:** a table used purely for layout is also reported; the
-  remediation text covers rebuilding it with divs.
-- **Where it runs:** section summaries, page resources.
+- **Detects:** data tables containing no `<th>` header cells. Tables marked
+  `role="presentation"` or `role="none"` are declared layout tables and are
+  skipped.
 - **Remediation:** add header cells (`th`) with appropriate `scope`
   attributes, or a caption; rebuild layout tables with divs.
 
@@ -67,7 +93,8 @@ levels A and AA by reference. The plugin maps WCAG levels to severities:
 
 - **WCAG:** 1.2.2 Captions (Level A) · **Severity:** manual · **Not automated**
 - **Flags:** `<video>` / `<audio>` elements without a `<track>` element, and
-  media file resources (mp4, mov, avi, mkv, webm, mp3, m4a, wav, ogg, oga).
+  media files anywhere in the course's content areas (mp4, mov, avi, mkv,
+  webm, mp3, m4a, wav, ogg, oga).
   Whether captions actually exist cannot be decided from markup, so these are
   review items, not failures.
 - **Remediation:** ensure captions for pre-recorded video (and audio
@@ -76,18 +103,31 @@ levels A and AA by reference. The plugin maps WCAG levels to severities:
 ### document_files — Document accessibility (manual review)
 
 - **WCAG:** 1.1.1 Non-text Content (Level A) · **Severity:** manual · **Not automated**
-- **Flags:** document file resources (pdf, doc, docx, ppt, pptx, xls, xlsx,
-  odt, odp, ods). Tagged / accessibility-checked status cannot be verified
+- **Flags:** document files anywhere in the course's content areas (pdf, doc,
+  docx, ppt, pptx, xls, xlsx, odt, odp, ods): File and Folder resources, and
+  files embedded in descriptions, pages, books, questions and so on. Learner
+  submissions, feedback files, user files and backups are excluded
+  (`excluded_file_components` in `config.php`). Tagged / accessibility-checked status cannot be verified
   from the file name, so these are review items.
 - **Remediation:** ensure the document is tagged for accessibility (for
   example an accessibility-checked PDF) or provide an accessible alternative
   such as HTML content.
 
+### packaged_content — Packaged and external content (manual review)
+
+- **WCAG:** 4.1.2 Name, Role, Value (Level A) · **Severity:** manual · **Not automated**
+- **Flags:** SCORM packages, H5P activities, IMS content packages and External
+  tools (LTI). Their content cannot be inspected from Moodle.
+- **Remediation:** review with a screen reader and keyboard only; ask the
+  vendor for an accessibility conformance report (VPAT / ACR).
+
 ## Extending
 
 New checks implement `local_a11y508\checks\check_interface` (usually by
 extending `abstract_check`), declare their code / WCAG reference / severity /
-automation status, and are added to `checker::CHECK_CLASSES`. Add matching
+automation status, and are added to `checker::CHECK_CLASSES`. `analyze(\DOMXPath $xpath)` returns
+`['opportunities' => int, 'issues' => [...]]`; the engine parses each content
+item once and passes the same XPath to every check. Add matching
 `check_<code>`, `issue_<code>` and `remediation_<code>` strings to
-`lang/en/local_a11y508.php`. Keep `analyze_html()` pure so the check stays
+`lang/en/local_a11y508.php`. Keep `analyze()` pure so the check stays
 unit-testable.

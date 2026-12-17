@@ -41,24 +41,15 @@ class media_captions extends abstract_check {
         return 'media_captions';
     }
 
-    public static function analyze_html(string $html): array {
-        $dom = self::load_dom($html);
-        if ($dom === null) {
-            return [];
-        }
-        $xpath = self::get_xpath($dom);
+    public static function analyze(\DOMXPath $xpath): array {
         $issues = [];
-        $nodes = $xpath->query('//video[not(.//track)] | //audio[not(.//track)]');
-        if ($nodes === false) {
-            return [];
-        }
-        foreach ($nodes as $node) {
+        foreach ($xpath->query('//video[not(.//track)] | //audio[not(.//track)]') as $node) {
             /** @var \DOMElement $node */
             $src = $node->getAttribute('src');
-            $issues[] = [
-                'detail' => $node->nodeName . ($src !== '' ? ': ' . $src : ''),
-            ];
+            $issues[] = ['detail' => $node->nodeName . ($src !== '' ? ': ' . $src : '')];
         }
-        return $issues;
+        // Manual check: opportunities are reported for information only and
+        // never enter the score.
+        return ['opportunities' => self::count($xpath, '//video | //audio'), 'issues' => $issues];
     }
 }

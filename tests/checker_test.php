@@ -130,4 +130,41 @@ class checker_test extends \basic_testcase {
             $this->assertCount(0, $checkclass::analyze_html('   '));
         }
     }
+
+    public function test_opportunities_count_every_evaluated_element(): void {
+        $html = '<img src="a.jpg" alt="A"><img src="b.jpg"><img src="c.jpg" alt="">'
+            . '<a href="x">Syllabus</a><a href="y">click here</a>'
+            . '<h1>T</h1><h2>S</h2><h4>Skip</h4>'
+            . '<iframe src="v" title="Video"></iframe><iframe src="w" title=" "></iframe>'
+            . '<table><tr><td>1</td></tr></table><table role="presentation"><tr><td>x</td></tr></table>';
+        $this->assertSame(3, image_alt::count_opportunities($html));
+        $this->assertCount(1, image_alt::analyze_html($html));
+        $this->assertSame(2, link_text::count_opportunities($html));
+        $this->assertCount(1, link_text::analyze_html($html));
+        $this->assertSame(2, heading_structure::count_opportunities($html));
+        $this->assertCount(1, heading_structure::analyze_html($html));
+        $this->assertSame(2, iframe_title::count_opportunities($html));
+        $this->assertCount(1, iframe_title::analyze_html($html), 'A blank title counts as missing.');
+        $this->assertSame(1, table_headers::count_opportunities($html), 'Layout tables are not data tables.');
+        $this->assertCount(1, table_headers::analyze_html($html));
+    }
+
+    public function test_link_text_ignores_anchors_without_href(): void {
+        $html = '<a id="top"></a><a name="section2"></a>';
+        $this->assertSame(0, link_text::count_opportunities($html));
+        $this->assertCount(0, link_text::analyze_html($html));
+    }
+
+    public function test_link_text_generic_label_with_punctuation(): void {
+        $this->assertCount(1, link_text::analyze_html('<a href="x">Read more...</a>'));
+        $this->assertCount(0, link_text::analyze_html('<a href="x" aria-label="Read more about grading">Read more</a>'));
+    }
+
+    public function test_compute_score_is_true_percentage(): void {
+        $this->assertSame(100, checker::compute_score(0, 0), 'Nothing to evaluate scores 100.');
+        $this->assertSame(90, checker::compute_score(10, 1));
+        $this->assertSame(99, checker::compute_score(1000, 1), 'Any failure keeps the score below 100.');
+        $this->assertSame(0, checker::compute_score(4, 4));
+        $this->assertSame(0, checker::compute_score(4, 9), 'Failures are capped at opportunities.');
+    }
 }

@@ -1,5 +1,7 @@
 {{!
-    508 Compliance Check - site-wide report template.
+    508 Compliance Check - site report template.
+
+    Context variables: see check.php ($templatedata).
 
     This file is part of Moodle - http://moodle.org/
 
@@ -20,44 +22,84 @@
     @copyright  2026 Sean Rugge
     @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
 }}
-<section class="local-a11y508-sitereport">
-    <div class="local-a11y508-summary">
-        <div class="local-a11y508-summary-item"><strong>{{totalcourses}}</strong> {{str_totalcourses}}</div>
-        <div class="local-a11y508-summary-item a11y508-compliant"><strong>{{compliantcount}}</strong> {{str_compliantcount}}</div>
-        <div class="local-a11y508-summary-item a11y508-noncompliant"><strong>{{noncompliantcount}}</strong> {{str_noncompliantcount}}</div>
-        <div class="local-a11y508-summary-item"><strong>{{noreportcount}}</strong> {{str_noreportcount}}</div>
-        <div class="local-a11y508-summary-item"><strong>{{avgscore}}%</strong> {{str_avgscore}}</div>
-    </div>
+<section class="local-a11y508-sitereport" aria-labelledby="local-a11y508-sitetitle">
+    <h2 id="local-a11y508-sitetitle" class="sr-only visually-hidden">{{#str}}sitereport, local_a11y508{{/str}}</h2>
 
-    <table class="local-a11y508-coursestable generaltable">
-        <thead>
-            <tr>
-                <th>{{str_course}}</th>
-                <th>{{str_score}}</th>
-                <th>{{str_status}}</th>
-                <th>{{str_lastrun}}</th>
-                <th>{{str_issues}}</th>
-                <th>&nbsp;</th>
-            </tr>
-        </thead>
-        <tbody>
-            {{#courses}}
-            <tr>
-                <td><a href="{{{courseurl}}}">{{coursename}}</a></td>
-                <td>{{#hasrun}}{{score}}{{/hasrun}}{{^hasrun}}&mdash;{{/hasrun}}</td>
-                <td>{{#hasrun}}<span class="{{statusclass}}">{{statustext}}</span>{{/hasrun}}{{^hasrun}}&mdash;{{/hasrun}}</td>
-                <td>{{#hasrun}}{{lastrun}}{{#lastrunby}}<br>({{lastrunby}}){{/lastrunby}}{{/hasrun}}{{^hasrun}}&mdash;{{/hasrun}}</td>
-                <td title="C = critical, M = major, m = minor, R = manual review">{{#hasrun}}{{criticalcount}}C / {{majorcount}}M / {{minorcount}}m / {{manualcount}}R{{/hasrun}}{{^hasrun}}&mdash;{{/hasrun}}</td>
-                <td><a href="{{{reporturl}}}">{{str_viewreport}}</a></td>
-            </tr>
-            {{/courses}}
-        </tbody>
-    </table>
-    <p class="local-a11y508-legend">{{str_legend}}</p>
+    <ul class="local-a11y508-summary">
+        <li><span class="local-a11y508-summary-value">{{totalcourses}}</span> {{#str}}totalcourses, local_a11y508{{/str}}</li>
+        <li><span class="local-a11y508-summary-value">{{withissues}}</span> {{#str}}withissuescount, local_a11y508{{/str}}</li>
+        <li><span class="local-a11y508-summary-value">{{compliantcount}}</span> {{#str}}compliantcount, local_a11y508{{/str}}</li>
+        <li><span class="local-a11y508-summary-value">{{noncompliantcount}}</span> {{#str}}noncompliantcount, local_a11y508{{/str}}</li>
+        <li><span class="local-a11y508-summary-value">{{noreportcount}}</span> {{#str}}noreportcount, local_a11y508{{/str}}</li>
+        <li><span class="local-a11y508-summary-value">{{avgscore}}%</span> {{#str}}avgscore, local_a11y508{{/str}}</li>
+    </ul>
 
-    <form action="{{formaction}}" method="post" class="local-a11y508-form">
-        <input type="hidden" name="sesskey" value="{{sesskey}}">
-        <button type="submit" class="btn btn-secondary">{{str_runall}}</button>
+    <form method="get" action="{{baseurl}}" class="local-a11y508-filter form-inline">
+        <label for="local-a11y508-show" class="mr-1 me-1">{{#str}}show, local_a11y508{{/str}}</label>
+        <select id="local-a11y508-show" name="show" class="custom-select form-select mr-2 me-2">
+            {{#showoptions}}<option value="{{value}}" {{#selected}}selected{{/selected}}>{{label}}</option>{{/showoptions}}
+        </select>
+        <label for="local-a11y508-sort" class="mr-1 me-1">{{#str}}sortby, local_a11y508{{/str}}</label>
+        <select id="local-a11y508-sort" name="sort" class="custom-select form-select mr-2 me-2">
+            {{#sortoptions}}<option value="{{value}}" {{#selected}}selected{{/selected}}>{{label}}</option>{{/sortoptions}}
+        </select>
+        <label for="local-a11y508-q" class="mr-1 me-1">{{#str}}searchcourses, local_a11y508{{/str}}</label>
+        <input id="local-a11y508-q" type="search" name="q" value="{{q}}" class="form-control mr-2 me-2">
+        <button type="submit" class="btn btn-secondary">{{#str}}apply, local_a11y508{{/str}}</button>
     </form>
-    <p class="local-a11y508-note">{{str_runallnote}}</p>
+
+    <form method="post" action="{{baseurl}}" id="local-a11y508-courses">
+        <input type="hidden" name="sesskey" value="{{sesskey}}">
+        <div class="local-a11y508-actions">
+            {{#cannotify}}
+            <button type="submit" class="btn btn-primary" formaction="{{notifyurl}}">{{#str}}notifyselected, local_a11y508{{/str}}</button>
+            {{/cannotify}}
+            <button type="submit" class="btn btn-secondary" name="action" value="queueselected">{{#str}}queueselected, local_a11y508{{/str}}</button>
+            <button type="submit" class="btn btn-secondary" name="action" value="queueall">{{#str}}queueall, local_a11y508{{/str}}</button>
+        </div>
+        <p class="local-a11y508-note">{{#str}}queuenote, local_a11y508{{/str}}</p>
+
+        <table class="table generaltable local-a11y508-sitetable">
+            <caption>{{caption}}</caption>
+            <thead>
+                <tr>
+                    <th scope="col">
+                        <input type="checkbox" id="local-a11y508-selectall" data-action="toggle" data-toggle="toggler"
+                               data-togglegroup="local-a11y508-courses" data-toggle-selectall="{{#str}}selectall{{/str}}"
+                               data-toggle-deselectall="{{#str}}deselectall{{/str}}">
+                        <label for="local-a11y508-selectall" class="sr-only visually-hidden">{{#str}}selectall{{/str}}</label>
+                    </th>
+                    <th scope="col">{{#str}}course, local_a11y508{{/str}}</th>
+                    <th scope="col">{{#str}}score, local_a11y508{{/str}}</th>
+                    <th scope="col">{{#str}}status, local_a11y508{{/str}}</th>
+                    <th scope="col">{{#str}}issues, local_a11y508{{/str}}</th>
+                    <th scope="col">{{#str}}lastrun, local_a11y508{{/str}}</th>
+                    <th scope="col">{{#str}}lastrunby, local_a11y508{{/str}}</th>
+                    <th scope="col">{{#str}}lastnotified, local_a11y508{{/str}}</th>
+                </tr>
+            </thead>
+            <tbody>
+            {{#courses}}
+                <tr>
+                    <td>
+                        <input type="checkbox" name="courseids[]" value="{{courseid}}" id="local-a11y508-c{{courseid}}"
+                               data-action="toggle" data-toggle="target" data-togglegroup="local-a11y508-courses">
+                        <label for="local-a11y508-c{{courseid}}" class="sr-only visually-hidden">{{selectlabel}}</label>
+                    </td>
+                    <th scope="row"><a href="{{courseurl}}">{{coursename}}</a></th>
+                    <td>{{#hasrun}}<a href="{{reporturl}}">{{score}}%</a>{{/hasrun}}{{^hasrun}}<a href="{{reporturl}}">{{#str}}notrun, local_a11y508{{/str}}</a>{{/hasrun}}</td>
+                    <td>{{#hasrun}}<span class="local-a11y508-status {{statusclass}}">{{statustext}}</span>{{/hasrun}}</td>
+                    <td>{{#hasrun}}{{issuessummary}}{{/hasrun}}</td>
+                    <td>{{lastrun}}</td>
+                    <td>{{lastrunby}}</td>
+                    <td>{{lastnotified}}</td>
+                </tr>
+            {{/courses}}
+            {{^courses}}
+                <tr><td colspan="8">{{#str}}nocourses, local_a11y508{{/str}}</td></tr>
+            {{/courses}}
+            </tbody>
+        </table>
+    </form>
+    {{{pagingbar}}}
 </section>

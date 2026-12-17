@@ -15,19 +15,31 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Plugin library for the 508 Compliance Check plugin.
- *
- * This plugin exposes its functionality through dedicated pages
- * (check.php for the course report and sitereport.php for the site-wide
- * report) rather than through Moodle callbacks. This file is the place for
- * future lib.php callbacks, for example course reset hooks or additional
- * admin tree integration.
+ * Library callbacks for the 508 Compliance Check plugin.
  *
  * @package    local_a11y508
  * @copyright  2026 Sean Rugge
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-defined('MOODLE_INTERNAL') || die();
-
-// No callbacks are required by this plugin at this time.
+/**
+ * Add "508 compliance report" to the course navigation (the course "More"
+ * menu in Boost-based themes) for users who can view it.
+ *
+ * @param navigation_node $navigation The course navigation node.
+ * @param stdClass $course The course.
+ * @param context $context The course context.
+ */
+function local_a11y508_extend_navigation_course(navigation_node $navigation, stdClass $course, context $context) {
+    if ((int) $course->id === SITEID || !has_capability('local/a11y508:view', $context)) {
+        return;
+    }
+    $navigation->add(
+        get_string('coursereport', 'local_a11y508'),
+        new moodle_url('/local/a11y508/check.php', ['id' => $course->id]),
+        navigation_node::TYPE_SETTING,
+        null,
+        'local_a11y508_report',
+        new pix_icon('i/report', '')
+    );
+}

@@ -15,10 +15,12 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Admin settings for the 508 Compliance Check plugin.
+ * Admin settings and admin-tree pages for the 508 Compliance Check plugin.
  *
- * The settings page and the site-wide report page are registered here so
- * they appear under Site administration > Plugins > Local plugins.
+ * - Settings: Site administration > Plugins > Local plugins > 508 Compliance Check.
+ * - Site report: Site administration > Reports > 508 compliance: all courses.
+ *   Registered outside the $hassiteconfig block so roles granted
+ *   local/a11y508:adminreport (for example Manager) can reach it.
  *
  * @package    local_a11y508
  * @copyright  2026 Sean Rugge
@@ -27,42 +29,58 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-if ($hassiteconfig) {
+$ADMIN->add('reports', new admin_externalpage(
+    'local_a11y508_sitereport',
+    get_string('sitereport', 'local_a11y508'),
+    new moodle_url('/local/a11y508/sitereport.php'),
+    'local/a11y508:adminreport'
+));
 
-    $settings = new admin_settingpage(
-        'local_a11y508',
-        get_string('pluginname', 'local_a11y508')
-    );
+if ($hassiteconfig) {
+    $settings = new admin_settingpage('local_a11y508', get_string('pluginname', 'local_a11y508'));
     $ADMIN->add('localplugins', $settings);
 
-    // ========== SCORING ==========
-    $settings->add(new admin_setting_heading(
-        'local_a11y508/scoring',
-        get_string('scoring_header', 'local_a11y508'),
-        get_string('scoring_header_desc', 'local_a11y508')
-    ));
+    if ($ADMIN->fulltree) {
+        // Scoring.
+        $settings->add(new admin_setting_heading('local_a11y508/scoring',
+            get_string('scoring_header', 'local_a11y508'),
+            get_string('scoring_header_desc', 'local_a11y508')));
 
-    $settings->add(new admin_setting_configtext(
-        'local_a11y508/threshold',
-        get_string('threshold', 'local_a11y508'),
-        get_string('threshold_desc', 'local_a11y508'),
-        90,
-        PARAM_INT,
-        3
-    ));
+        $settings->add(new admin_setting_configtext('local_a11y508/threshold',
+            get_string('threshold', 'local_a11y508'),
+            get_string('threshold_desc', 'local_a11y508'),
+            90, PARAM_INT, 3));
 
-    $settings->add(new admin_setting_configcheckbox(
-        'local_a11y508/criticalblocks',
-        get_string('criticalblocks', 'local_a11y508'),
-        get_string('criticalblocks_desc', 'local_a11y508'),
-        1
-    ));
+        $settings->add(new admin_setting_configcheckbox('local_a11y508/criticalblocks',
+            get_string('criticalblocks', 'local_a11y508'),
+            get_string('criticalblocks_desc', 'local_a11y508'),
+            1));
 
-    // ========== SITE-WIDE REPORT ==========
-    $ADMIN->add('localplugins', new admin_externalpage(
-        'local_a11y508_sitereport',
-        get_string('sitereport', 'local_a11y508'),
-        new moodle_url('/local/a11y508/sitereport.php'),
-        'local/a11y508:adminreport'
-    ));
+        // Notifications.
+        $settings->add(new admin_setting_heading('local_a11y508/notifications',
+            get_string('notify_header', 'local_a11y508'),
+            get_string('notify_header_desc', 'local_a11y508')));
+
+        $roleoptions = \local_a11y508\notifier::get_role_options();
+        $defaultroles = [];
+        foreach (['editingteacher', 'teacher', 'manager', 'coursecreator'] as $archetype) {
+            foreach (get_archetype_roles($archetype) as $role) {
+                $defaultroles[$role->id] = 1;
+            }
+        }
+        $settings->add(new admin_setting_configmulticheckbox('local_a11y508/notifyroles',
+            get_string('notifyroles', 'local_a11y508'),
+            get_string('notifyroles_desc', 'local_a11y508'),
+            $defaultroles, $roleoptions));
+
+        $settings->add(new admin_setting_configtext('local_a11y508/notifysubject',
+            get_string('notifysubject', 'local_a11y508'),
+            get_string('notifyplaceholders', 'local_a11y508'),
+            get_string('notifysubject_default', 'local_a11y508'), PARAM_TEXT, 80));
+
+        $settings->add(new admin_setting_confightmleditor('local_a11y508/notifymessage',
+            get_string('notifymessage', 'local_a11y508'),
+            get_string('notifyplaceholders', 'local_a11y508'),
+            get_string('notifymessage_default', 'local_a11y508')));
+    }
 }

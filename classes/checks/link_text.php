@@ -17,7 +17,7 @@
 /**
  * Check: link text is missing or not descriptive.
  *
- * WCAG 2.4.4 (Level AA): Link Purpose (In Context). Links must have an
+ * WCAG 2.4.4 (Level A): Link Purpose (In Context). Links must have an
  * accessible name (text, aria-label, title or an image with alt text) and
  * that name should describe the link destination. Generic labels such as
  * "click here" are reported.
@@ -34,7 +34,7 @@ defined('MOODLE_INTERNAL') || die();
 class link_text extends abstract_check {
 
     protected static $wcag = '2.4.4';
-    protected static $severity = 'major';
+    protected static $severity = 'critical';
     protected static $automated = true;
 
     /** @var array Generic link labels that carry no meaning out of context. */
@@ -55,20 +55,12 @@ class link_text extends abstract_check {
         return 'link_text';
     }
 
-    public static function analyze_html(string $html): array {
-        $dom = self::load_dom($html);
-        if ($dom === null) {
-            return [];
-        }
-        $xpath = self::get_xpath($dom);
+    public static function analyze(\DOMXPath $xpath): array {
         $issues = [];
-        $nodes = $xpath->query('//a');
-        if ($nodes === false) {
-            return [];
-        }
+        $nodes = $xpath->query('//a[@href]');
         foreach ($nodes as $node) {
             /** @var \DOMElement $node */
-            $text = trim($node->textContent);
+            $text = trim(preg_replace('/\s+/u', ' ', $node->textContent));
             $arialabel = trim($node->getAttribute('aria-label'));
             $title = trim($node->getAttribute('title'));
 
@@ -84,19 +76,15 @@ class link_text extends abstract_check {
 
             $hasname = $text !== '' || $arialabel !== '' || $title !== '' || $imgalt !== '';
             if (!$hasname) {
-                $href = $node->getAttribute('href');
-                $issues[] = [
-                    'detail' => 'link with no accessible name (href: ' . $href . ')',
-                ];
+                $issues[] = ['detail' => 'link with no accessible name (href: ' . $node->getAttribute('href') . ')'];
                 continue;
             }
 
-            if ($text !== '' && in_array(strtolower($text), self::GENERIC_LABELS, true)) {
-                $issues[] = [
-                    'detail' => '"' . $text . '"',
-                ];
+            $label = strtolower(rtrim($text, " .:!>»"));
+            if ($text !== '' && $arialabel === '' && in_array($label, self::GENERIC_LABELS, true)) {
+                $issues[] = ['detail' => '"' . $text . '"'];
             }
         }
-        return $issues;
+        return ['opportunities' => $nodes->length, 'issues' => $issues];
     }
 }

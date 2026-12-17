@@ -16,26 +16,26 @@
 
 namespace local_a11y508;
 
-use local_a11y508\checks\check_interface;
-
 defined('MOODLE_INTERNAL') || die();
 
 /**
  * 508 compliance check engine.
  *
- * Collects the course's checkable content, runs every registered check
- * over it, computes the compliance score, and persists the run and its
- * issues so the course report and the site-wide report can be rendered
- * from stored results.
+ * Collects the course's content (content_collector), runs every check over
+ * it, computes the score, and stores the run, per-check statistics and
+ * issues so the course and site reports render from stored results.
  *
- * Scoring model:
- * - Every (content item x automated check) pair is one check. The score is
- *   the percentage of checks that found nothing wrong.
- * - Manual-review items (captions, document tagging) are listed but do not
- *   affect the score; they are a review backlog, not verdicts.
- * - A course is compliant when its score is at or above the configured
- *   threshold and (when critical issues block compliance is enabled) it has
- *   no critical issues.
+ * Scoring model (a true percentage):
+ * - An opportunity is one element a check evaluated and that could have
+ *   failed: one image for the alt-text check, one link for the link-text
+ *   check, one data table for the table-header check, and so on.
+ * - score = floor(100 x (opportunities - failures) / opportunities).
+ *   Rounding down means a course with any failure never shows 100.
+ *   A course with nothing to evaluate scores 100.
+ * - Manual-review items (captions, document tagging, packaged content)
+ *   are listed but never enter the score: they need a person's verdict.
+ * - Compliant = score >= threshold AND (if critical issues block
+ *   compliance) zero critical issues.
  *
  * @package    local_a11y508
  * @copyright  2026 Sean Rugge
@@ -51,6 +51,13 @@ class checker {
         \local_a11y508\checks\iframe_title::class,
         \local_a11y508\checks\table_headers::class,
         \local_a11y508\checks\media_captions::class,
+    ];
+
+    /** @var array Manual-only checks raised by the file and package inventory. */
+    const MANUAL_CHECKS = [
+        'media_captions' => ['wcag' => '1.2.2'],
+        'document_files' => ['wcag' => '1.1.1'],
+        'packaged_content' => ['wcag' => '4.1.2'],
     ];
 
     /** @var array Severity sort order used when displaying issues. */
@@ -71,113 +78,182 @@ class checker {
     }
 
     /**
+     * Compute a score from opportunities and failures.
+     *
+     * @param int $opportunities
+     * @param int $failures
+     * @return int 0-100
+     */
+    public static function compute_score(int $opportunities, int $failures): int {
+        if ($opportunities <= 0) {
+            return 100;
+        }
+        $failures = min($failures, $opportunities);
+        return (int) floor(100 * ($opportunities - $failures) / $opportunities);
+    }
+
+    /**
      * Run the full 508 compliance check on a course and store the results.
      *
      * @param int $courseid The course to check.
-     * @param int $userid The user running the check.
+     * @param int $userid The user running the check (0 for the system).
      * @return int The id of the stored run.
      */
     public static function run_course_check(int $courseid, int $userid): int {
         global $DB;
 
         $defaults = self::defaults();
-        $issues = [];
-        $totalchecks = 0;
+        $collector = new content_collector($courseid);
+        $items = $collector->get_html_items();
 
-        // 1. HTML content items: section summaries and page resources.
-        foreach (self::get_html_items($courseid) as $item) {
+        $issues = [];
+        $stats = [];
+        foreach (self::CHECK_CLASSES as $checkclass) {
+            $stats[$checkclass::get_code()] = ['opportunities' => 0, 'failures' => 0];
+        }
+
+        // 1. Automated checks over every HTML item; parse each item once.
+        foreach ($items as $item) {
+            $xpath = checks\abstract_check::xpath_for($item['content']);
+            if ($xpath === null) {
+                continue;
+            }
             foreach (self::CHECK_CLASSES as $checkclass) {
-                $totalchecks++;
-                $found = $checkclass::analyze_html($item['content']);
-                foreach ($found as $issue) {
-                    $issues[] = self::build_issue($checkclass, $issue, $item);
+                $result = $checkclass::analyze($xpath);
+                $code = $checkclass::get_code();
+                $stats[$code]['opportunities'] += (int) $result['opportunities'];
+                $stats[$code]['failures'] += count($result['issues']);
+                foreach ($result['issues'] as $found) {
+                    $issues[] = self::build_issue($code, $checkclass::get_wcag(),
+                        $checkclass::get_severity(), $found['detail'] ?? '', $item);
                 }
             }
         }
 
-        // 2. Manual review inventory: document and media file resources.
-        foreach (self::get_file_inventory_items($courseid) as $fileissue) {
-            $issues[] = $fileissue;
+        // 2. Manual review inventory: files and packaged content.
+        $manual = $collector->get_manual_items(
+            $defaults['document_extensions'] ?? [],
+            $defaults['media_extensions'] ?? [],
+            $defaults['excluded_file_components'] ?? []
+        );
+        foreach ($manual as $m) {
+            $stats[$m['checkcode']] = $stats[$m['checkcode']] ?? ['opportunities' => 0, 'failures' => 0];
+            $stats[$m['checkcode']]['opportunities']++;
+            $stats[$m['checkcode']]['failures']++;
+            $issues[] = self::build_issue($m['checkcode'], $m['wcag'], 'manual', $m['detail'], $m);
         }
 
-        // 3. Score and compliance status.
+        // 3. Score: automated checks only.
         $counts = ['critical' => 0, 'major' => 0, 'minor' => 0, 'manual' => 0];
         foreach ($issues as $issue) {
-            $counts[$issue['severity']] = ($counts[$issue['severity']] ?? 0) + 1;
+            $counts[$issue['severity']]++;
         }
-        $failed = count($issues) - $counts['manual'];
-        $score = $totalchecks > 0
-            ? (int) round(100 * ($totalchecks - $failed) / $totalchecks)
-            : 100;
-        $score = max(0, min(100, $score));
+        $opportunities = 0;
+        $failures = 0;
+        foreach (self::CHECK_CLASSES as $checkclass) {
+            if ($checkclass::is_automated()) {
+                $opportunities += $stats[$checkclass::get_code()]['opportunities'];
+                $failures += $stats[$checkclass::get_code()]['failures'];
+            }
+        }
+        $score = self::compute_score($opportunities, $failures);
 
-        $threshold = self::get_setting('threshold', $defaults['threshold'] ?? 90);
+        $threshold = (int) self::get_setting('threshold', $defaults['threshold'] ?? 90);
         $criticalblocks = (int) self::get_setting('criticalblocks', $defaults['criticalblocks'] ?? 1);
-        $compliant = ($score >= (int) $threshold)
-            && ($criticalblocks ? $counts['critical'] === 0 : true);
-        $status = $compliant ? 'compliant' : 'noncompliant';
+        $compliant = ($score >= $threshold) && (!$criticalblocks || $counts['critical'] === 0);
 
-        // 4. Persist the run and its issues.
+        // 4. Persist.
+        $transaction = $DB->start_delegated_transaction();
         $runid = $DB->insert_record('local_a11y508_runs', (object) [
             'courseid' => $courseid,
             'userid' => $userid,
             'timemodified' => time(),
             'score' => $score,
-            'status' => $status,
-            'totalchecks' => $totalchecks,
+            'status' => $compliant ? 'compliant' : 'noncompliant',
+            'itemcount' => count($items),
+            'totalchecks' => $opportunities,
+            'failedchecks' => $failures,
             'criticalcount' => $counts['critical'],
             'majorcount' => $counts['major'],
             'minorcount' => $counts['minor'],
             'manualcount' => $counts['manual'],
         ]);
-
-        foreach ($issues as $issue) {
-            $DB->insert_record('local_a11y508_issues', (object) [
+        $statrows = [];
+        foreach ($stats as $code => $s) {
+            $statrows[] = (object) [
                 'runid' => $runid,
-                'courseid' => $courseid,
-                'checkcode' => $issue['checkcode'],
-                'severity' => $issue['severity'],
-                'wcag' => $issue['wcag'],
-                'itemtype' => $issue['itemtype'],
-                'itemid' => $issue['itemid'],
-                'itemname' => $issue['itemname'],
-                'itemurl' => $issue['itemurl'],
-                'description' => $issue['description'],
-                'remediation' => $issue['remediation'],
-            ]);
+                'checkcode' => $code,
+                'opportunities' => $s['opportunities'],
+                'failures' => $s['failures'],
+            ];
         }
+        $DB->insert_records('local_a11y508_checkstats', $statrows);
+        $issuerows = [];
+        foreach ($issues as $issue) {
+            $issuerows[] = (object) (['runid' => $runid, 'courseid' => $courseid] + $issue);
+        }
+        if ($issuerows) {
+            $DB->insert_records('local_a11y508_issues', $issuerows);
+        }
+        $transaction->allow_commit();
 
         return $runid;
     }
 
     /**
-     * Run the check on every course (excluding the front page) within a
-     * time budget, one course at a time.
+     * Build a stored-issue array.
      *
-     * @param int $userid The user running the checks.
-     * @param int $budgetseconds Maximum seconds to spend; 0 uses the default.
-     * @return array With 'processed' and 'remaining' course counts.
+     * @param string $code
+     * @param string $wcag
+     * @param string $severity
+     * @param string $detail
+     * @param array $item Content item (itemtype, itemid, itemname, itemurl).
+     * @return array
      */
-    public static function run_all_courses(int $userid, int $budgetseconds = 0): array {
-        global $DB;
+    protected static function build_issue(string $code, string $wcag, string $severity,
+            string $detail, array $item): array {
+        return [
+            'checkcode' => $code,
+            'wcag' => $wcag,
+            'severity' => $severity,
+            'itemtype' => $item['itemtype'],
+            'itemid' => (int) $item['itemid'],
+            'itemname' => \core_text::substr((string) $item['itemname'], 0, 255),
+            'itemurl' => $item['itemurl'],
+            'description' => get_string('issue_' . $code, 'local_a11y508',
+                (object) ['detail' => \core_text::substr($detail, 0, 500)]),
+            'remediation' => get_string('remediation_' . $code, 'local_a11y508'),
+        ];
+    }
 
-        $defaults = self::defaults();
-        $budget = $budgetseconds > 0 ? $budgetseconds : (int) ($defaults['run_budget_seconds'] ?? 120);
-        $start = microtime(true);
-
-        $courseids = $DB->get_fieldset_sql('SELECT id FROM {course} WHERE id <> :siteid ORDER BY id', ['siteid' => SITEID]);
-        $processed = 0;
-        $remaining = 0;
+    /**
+     * Queue a background (adhoc task) check for each course.
+     *
+     * @param int[] $courseids
+     * @param int $userid User who requested the checks.
+     * @return int Number of courses queued.
+     */
+    public static function queue_course_checks(array $courseids, int $userid): int {
+        $queued = 0;
         foreach ($courseids as $courseid) {
-            if ((microtime(true) - $start) > $budget) {
-                $remaining = count($courseids) - $processed;
-                break;
-            }
-            self::run_course_check((int) $courseid, $userid);
-            $processed++;
+            $task = new task\run_course_check();
+            $task->set_custom_data(['courseid' => (int) $courseid, 'userid' => $userid]);
+            // Deduplicate: a course already queued is not queued twice.
+            \core\task\manager::queue_adhoc_task($task, true);
+            $queued++;
         }
+        return $queued;
+    }
 
-        return ['processed' => $processed, 'remaining' => $remaining];
+    /**
+     * Ids of every course except the site front page.
+     *
+     * @return int[]
+     */
+    public static function all_course_ids(): array {
+        global $DB;
+        return array_map('intval', $DB->get_fieldset_select('course', 'id', 'id <> :siteid',
+            ['siteid' => SITEID]));
     }
 
     /**
@@ -188,244 +264,125 @@ class checker {
      */
     public static function get_latest_run(int $courseid): ?\stdClass {
         global $DB;
-
-        // Use limitnum rather than LIMIT so the query works on every DB
-        // driver Moodle supports (MSSQL and Oracle have no LIMIT clause).
+        // limitnum rather than LIMIT so this works on every supported database.
         $runs = $DB->get_records('local_a11y508_runs', ['courseid' => $courseid], 'id DESC', '*', 0, 1);
         $run = reset($runs);
         return $run ?: null;
     }
 
     /**
-     * Get the stored issues for a run, ordered by severity.
+     * Per-check statistics for a run keyed by check code.
+     *
+     * @param int $runid
+     * @return array
+     */
+    public static function get_check_stats(int $runid): array {
+        global $DB;
+        $result = [];
+        foreach ($DB->get_records('local_a11y508_checkstats', ['runid' => $runid]) as $row) {
+            $result[$row->checkcode] = $row;
+        }
+        return $result;
+    }
+
+    /**
+     * Get the stored issues for a run, ordered by severity then item.
      *
      * @param int $runid
      * @return array
      */
     public static function get_issues(int $runid): array {
         global $DB;
-
-        $issues = $DB->get_records('local_a11y508_issues', ['runid' => $runid], 'id');
+        $issues = array_values($DB->get_records('local_a11y508_issues', ['runid' => $runid], 'id'));
         usort($issues, function ($a, $b) {
-            return (self::SEVERITY_RANK[$a->severity] ?? 9)
-                <=> (self::SEVERITY_RANK[$b->severity] ?? 9);
+            return [self::SEVERITY_RANK[$a->severity] ?? 9, $a->id]
+                <=> [self::SEVERITY_RANK[$b->severity] ?? 9, $b->id];
         });
         return $issues;
     }
 
     /**
-     * Get every course (excluding the front page) with its latest run.
+     * Latest run for every course, keyed by course id.
      *
-     * @return array Rows with courseid, coursename, courseurl, reporturl and run.
+     * @return array
      */
-    public static function get_latest_runs(): array {
+    public static function get_latest_runs_by_course(): array {
         global $DB;
-
-        // Most recent run per course.
         $sql = "SELECT r.*
                   FROM {local_a11y508_runs} r
                   JOIN (SELECT courseid, MAX(id) AS maxid
                           FROM {local_a11y508_runs}
-                      GROUP BY courseid) t
-                    ON t.maxid = r.id";
-        // get_records_sql() keys rows by the first column (the run id), so
-        // re-key by course id before looking runs up per course.
+                      GROUP BY courseid) t ON t.maxid = r.id";
+        // get_records_sql() keys rows by the first column (run id); re-key by course.
         $runs = [];
         foreach ($DB->get_records_sql($sql) as $run) {
             $runs[$run->courseid] = $run;
         }
+        return $runs;
+    }
 
-        $courses = $DB->get_records_select('course', 'id <> :siteid', ['siteid' => SITEID], 'fullname ASC');
-
-        $result = [];
-        foreach ($courses as $course) {
-            $result[] = (object) [
-                'courseid' => $course->id,
-                'coursename' => $course->fullname,
-                'courseurl' => (new \moodle_url('/course/view.php', ['id' => $course->id]))->out(false),
-                'reporturl' => (new \moodle_url('/local/a11y508/check.php', ['id' => $course->id]))->out(false),
-                'run' => $runs[$course->id] ?? null,
-            ];
+    /**
+     * Latest notification for every course, keyed by course id.
+     *
+     * @return array
+     */
+    public static function get_latest_notices_by_course(): array {
+        global $DB;
+        $sql = "SELECT n.*
+                  FROM {local_a11y508_notices} n
+                  JOIN (SELECT courseid, MAX(id) AS maxid
+                          FROM {local_a11y508_notices}
+                      GROUP BY courseid) t ON t.maxid = n.id";
+        $notices = [];
+        foreach ($DB->get_records_sql($sql) as $notice) {
+            $notices[$notice->courseid] = $notice;
         }
-        return $result;
+        return $notices;
+    }
+
+    /**
+     * Whether a stored run has any issue that needs fixing.
+     *
+     * @param \stdClass|null $run
+     * @return bool
+     */
+    public static function run_has_issues(?\stdClass $run): bool {
+        return $run && ($run->criticalcount + $run->majorcount + $run->minorcount) > 0;
     }
 
     /**
      * Summarise site-wide compliance across all courses.
      *
-     * @return array Totals used by the site report.
+     * @return array
      */
     public static function get_site_summary(): array {
-        $rows = self::get_latest_runs();
-
+        $courseids = self::all_course_ids();
+        $runs = self::get_latest_runs_by_course();
         $summary = [
-            'totalcourses' => count($rows),
+            'totalcourses' => count($courseids),
             'withruns' => 0,
+            'withissues' => 0,
             'compliant' => 0,
             'noncompliant' => 0,
             'noreport' => 0,
             'avgscore' => 0,
         ];
         $scores = [];
-        foreach ($rows as $row) {
-            if ($row->run) {
-                $summary['withruns']++;
-                $scores[] = $row->run->score;
-                if ($row->run->status === 'compliant') {
-                    $summary['compliant']++;
-                } else {
-                    $summary['noncompliant']++;
-                }
-            } else {
+        foreach ($courseids as $courseid) {
+            $run = $runs[$courseid] ?? null;
+            if (!$run) {
                 $summary['noreport']++;
-            }
-        }
-        $summary['avgscore'] = $scores
-            ? (int) round(array_sum($scores) / count($scores))
-            : 0;
-        return $summary;
-    }
-
-    /**
-     * Collect the HTML content items to check: section summaries (labels)
-     * and page resources, both stored in HTML format.
-     *
-     * @param int $courseid
-     * @return array
-     */
-    protected static function get_html_items(int $courseid): array {
-        global $DB;
-
-        $items = [];
-
-        // Section summaries.
-        $sections = $DB->get_records_select(
-            'course_sections',
-            "course = :course AND summaryformat = :format AND summary <> ''",
-            ['course' => $courseid, 'format' => FORMAT_HTML]
-        );
-        foreach ($sections as $section) {
-            $name = !empty($section->name)
-                ? $section->name
-                : get_string('sectionfallback', 'local_a11y508', $section->section);
-            $items[] = [
-                'itemtype' => 'section',
-                'itemid' => $section->id,
-                'itemname' => $name,
-                'itemurl' => (new \moodle_url('/course/editsection.php', ['id' => $section->id]))->out(false),
-                'content' => $section->summary,
-            ];
-        }
-
-        // Page resources.
-        $sql = "SELECT p.id, p.name, p.content, cm.id AS cmid
-                  FROM {page} p
-                  JOIN {course_modules} cm ON cm.instance = p.id
-                  JOIN {modules} m ON m.id = cm.module
-                 WHERE m.name = 'page'
-                   AND cm.course = :courseid
-                   AND cm.deletioninprogress = 0
-                   AND p.contentformat = :format
-                   AND p.content <> ''";
-        $pages = $DB->get_records_sql($sql, ['courseid' => $courseid, 'format' => FORMAT_HTML]);
-        foreach ($pages as $page) {
-            $items[] = [
-                'itemtype' => 'page',
-                'itemid' => $page->cmid,
-                'itemname' => $page->name,
-                'itemurl' => (new \moodle_url('/course/mod.php', ['update' => $page->cmid]))->out(false),
-                'content' => $page->content,
-            ];
-        }
-
-        return $items;
-    }
-
-    /**
-     * Collect manual-review inventory items: document and media file
-     * resources in the course.
-     *
-     * Note: this assumes mod/file resources keep their files in the files
-     * table under the course module context. Verify against a live site;
-     * if storage differs, adjust the query (the check degrades gracefully
-     * to "no items" rather than failing).
-     *
-     * @param int $courseid
-     * @return array
-     */
-    protected static function get_file_inventory_items(int $courseid): array {
-        global $DB;
-
-        $defaults = self::defaults();
-        $docexts = $defaults['document_extensions'] ?? [];
-        $mediaexts = $defaults['media_extensions'] ?? [];
-        $issues = [];
-
-        // The File resource is mod_resource; its files live in the module
-        // context, component mod_resource, filearea content. Directory
-        // entries have filename '.' and are skipped.
-        $sql = "SELECT f.id, f.filename, cm.id AS cmid
-                  FROM {files} f
-                  JOIN {context} cx ON cx.id = f.contextid AND cx.contextlevel = :ctxlevel
-                  JOIN {course_modules} cm ON cm.id = cx.instanceid
-                  JOIN {modules} m ON m.id = cm.module
-                 WHERE m.name = 'resource'
-                   AND cm.course = :courseid
-                   AND cm.deletioninprogress = 0
-                   AND f.component = 'mod_resource'
-                   AND f.filearea = 'content'
-                   AND f.filename <> '.'";
-        $records = $DB->get_records_sql($sql, ['courseid' => $courseid, 'ctxlevel' => CONTEXT_MODULE]);
-
-        foreach ($records as $record) {
-            $ext = strtolower(pathinfo($record->filename, PATHINFO_EXTENSION));
-            if (in_array($ext, $docexts, true)) {
-                $checkcode = 'document_files';
-                $wcag = '1.1.1';
-            } else if (in_array($ext, $mediaexts, true)) {
-                $checkcode = 'media_captions';
-                $wcag = '1.2.2';
-            } else {
                 continue;
             }
-            $issues[] = [
-                'checkcode' => $checkcode,
-                'wcag' => $wcag,
-                'severity' => 'manual',
-                'itemtype' => 'file',
-                'itemid' => $record->cmid,
-                'itemname' => $record->filename,
-                'itemurl' => (new \moodle_url('/course/mod.php', ['update' => $record->cmid]))->out(false),
-                'description' => get_string('issue_' . $checkcode, 'local_a11y508',
-                    (object) ['detail' => $record->filename]),
-                'remediation' => get_string('remediation_' . $checkcode, 'local_a11y508'),
-            ];
+            $summary['withruns']++;
+            $scores[] = (int) $run->score;
+            $summary[$run->status === 'compliant' ? 'compliant' : 'noncompliant']++;
+            if (self::run_has_issues($run)) {
+                $summary['withissues']++;
+            }
         }
-
-        return $issues;
-    }
-
-    /**
-     * Build a stored-issue array from a check finding and its content item.
-     *
-     * @param string $checkclass The check class name.
-     * @param array $found The finding returned by the check.
-     * @param array $item The content item the finding was found in.
-     * @return array
-     */
-    protected static function build_issue(string $checkclass, array $found, array $item): array {
-        return [
-            'checkcode' => $checkclass::get_code(),
-            'wcag' => $checkclass::get_wcag(),
-            'severity' => $checkclass::get_severity(),
-            'itemtype' => $item['itemtype'],
-            'itemid' => $item['itemid'],
-            'itemname' => $item['itemname'],
-            'itemurl' => $item['itemurl'],
-            'description' => get_string('issue_' . $checkclass::get_code(), 'local_a11y508',
-                (object) ['detail' => $found['detail'] ?? '']),
-            'remediation' => get_string('remediation_' . $checkclass::get_code(), 'local_a11y508'),
-        ];
+        $summary['avgscore'] = $scores ? (int) floor(array_sum($scores) / count($scores)) : 0;
+        return $summary;
     }
 
     /**
@@ -435,7 +392,7 @@ class checker {
      * @param mixed $default The fallback value.
      * @return mixed
      */
-    protected static function get_setting(string $setting, $default) {
+    public static function get_setting(string $setting, $default) {
         $value = get_config('local_a11y508', $setting);
         if ($value === false || $value === '') {
             return $default;

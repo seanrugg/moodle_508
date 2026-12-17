@@ -41,18 +41,12 @@ class table_headers extends abstract_check {
         return 'table_headers';
     }
 
-    public static function analyze_html(string $html): array {
-        $dom = self::load_dom($html);
-        if ($dom === null) {
-            return [];
-        }
-        $xpath = self::get_xpath($dom);
+    public static function analyze(\DOMXPath $xpath): array {
         $issues = [];
-        $nodes = $xpath->query('//table[not(.//th)]');
-        if ($nodes === false) {
-            return [];
-        }
-        foreach ($nodes as $node) {
+        // A table marked role="presentation" or role="none" is a declared
+        // layout table and is not a data table.
+        $datatables = "//table[not(@role='presentation') and not(@role='none')]";
+        foreach ($xpath->query($datatables . '[not(.//th)]') as $node) {
             /** @var \DOMElement $node */
             $snippet = preg_replace('/\s+/', ' ', trim($node->textContent));
             $snippet = mb_substr($snippet, 0, 60);
@@ -60,6 +54,6 @@ class table_headers extends abstract_check {
                 'detail' => $snippet !== '' ? 'table starting: "' . $snippet . '..."' : '(empty table)',
             ];
         }
-        return $issues;
+        return ['opportunities' => self::count($xpath, $datatables), 'issues' => $issues];
     }
 }

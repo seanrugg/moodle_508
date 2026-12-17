@@ -1,110 +1,144 @@
 /*
  * 508 Compliance Check - report styling.
  *
+ * Colors meet WCAG 2.x 4.5:1 contrast on white, and status is always
+ * given in text as well as color.
+ *
  * @package    local_a11y508
  * @copyright  2026 Sean Rugge
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 .local-a11y508-scorecard {
-    margin: 1em 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+    align-items: center;
+    margin: 1rem 0 1.5rem;
 }
 
 .local-a11y508-score {
-    font-size: 2em;
-    font-weight: bold;
+    min-width: 7rem;
+    padding: 0.75rem 1rem;
+    border: 3px solid currentColor;
+    border-radius: 0.5rem;
+    text-align: center;
+}
+
+.local-a11y508-score-value {
+    display: block;
+    font-size: 2.25rem;
+    font-weight: 700;
     line-height: 1.1;
 }
 
 .local-a11y508-score-label {
     display: block;
-    font-size: 0.45em;
-    font-weight: normal;
+    font-size: 0.85rem;
 }
 
 .local-a11y508-statusline,
 .local-a11y508-countline {
-    margin: 0.3em 0;
+    margin: 0.25rem 0;
+}
+
+.local-a11y508-counts,
+.local-a11y508-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    margin: 0.5rem 0;
+    padding: 0;
+    list-style: none;
+}
+
+.local-a11y508-summary li {
+    padding: 0.5rem 1rem;
+    border: 1px solid #dee2e6;
+    border-radius: 0.5rem;
+}
+
+.local-a11y508-summary-value {
+    display: block;
+    font-size: 1.5rem;
+    font-weight: 700;
 }
 
 .a11y508-compliant {
-    color: #2e7d32;
+    color: #1b5e20;
 }
 
 .a11y508-noncompliant {
-    color: #c62828;
+    color: #b71c1c;
 }
 
-.local-a11y508-issue {
-    border-left: 4px solid #9e9e9e;
-    padding: 0.5em 1em;
-    margin: 0.75em 0;
+.local-a11y508-status {
+    font-weight: 700;
 }
 
-.local-a11y508-issue.severity-critical {
-    border-left-color: #c62828;
+.local-a11y508-group {
+    margin: 0.5rem 0;
+    border: 1px solid #dee2e6;
+    border-left: 6px solid #6c757d;
+    border-radius: 0.25rem;
 }
 
-.local-a11y508-issue.severity-major {
-    border-left-color: #ef6c00;
+.local-a11y508-group.severity-critical {
+    border-left-color: #b71c1c;
 }
 
-.local-a11y508-issue.severity-minor {
-    border-left-color: #f9a825;
+.local-a11y508-group.severity-major {
+    border-left-color: #bf360c;
 }
 
-.local-a11y508-issue.severity-manual {
-    border-left-color: #1565c0;
+.local-a11y508-group.severity-minor {
+    border-left-color: #8d6e00;
 }
 
-.local-a11y508-issue-head {
-    margin-bottom: 0.25em;
+.local-a11y508-group.severity-manual {
+    border-left-color: #0d47a1;
+}
+
+.local-a11y508-group > summary {
+    padding: 0.6rem 1rem;
+    cursor: pointer;
+}
+
+.local-a11y508-group > summary:focus-visible {
+    outline: 3px solid #0d47a1;
+    outline-offset: 2px;
+}
+
+.local-a11y508-group-name {
+    font-weight: 700;
+}
+
+.local-a11y508-group-result {
+    float: right;
+}
+
+.local-a11y508-group-body {
+    padding: 0 1rem 1rem;
 }
 
 .local-a11y508-tag {
     display: inline-block;
-    margin-left: 0.5em;
-    padding: 0 0.4em;
+    margin-left: 0.5rem;
+    padding: 0 0.4rem;
     border: 1px solid currentColor;
     border-radius: 3px;
     font-size: 0.85em;
 }
 
-.local-a11y508-issue-item {
-    font-weight: bold;
-}
-
-.local-a11y508-issue-desc {
-    margin: 0.25em 0;
-}
-
-.local-a11y508-issue-fix {
-    margin: 0.25em 0;
-}
-
-.local-a11y508-summary {
+.local-a11y508-filter,
+.local-a11y508-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 1em;
-    margin: 1em 0;
+    gap: 0.5rem;
+    align-items: center;
+    margin: 1rem 0 0.5rem;
 }
 
-.local-a11y508-summary-item {
-    padding: 0.5em 1em;
-    border: 1px solid #ddd;
-    border-radius: 4px;
-}
-
-.local-a11y508-coursestable {
-    width: 100%;
-}
-
-.local-a11y508-legend,
 .local-a11y508-note {
-    font-size: 0.85em;
-    color: #555;
-}
-
-.local-a11y508-form {
-    margin: 1em 0;
+    font-size: 0.9em;
 }

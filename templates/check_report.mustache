@@ -1,6 +1,8 @@
 {{!
     508 Compliance Check - course report template.
 
+    Context variables: see check.php ($templatedata).
+
     This file is part of Moodle - http://moodle.org/
 
     Moodle is free software: you can redistribute it and/or modify
@@ -20,58 +22,82 @@
     @copyright  2026 Sean Rugge
     @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
 }}
-<section class="local-a11y508-report">
-    <h3>{{coursename}}</h3>
+<section class="local-a11y508-report" aria-labelledby="local-a11y508-title">
+    <h2 id="local-a11y508-title">{{#str}}coursereport, local_a11y508{{/str}}</h2>
 
     {{#hasreport}}
     <div class="local-a11y508-scorecard">
         <div class="local-a11y508-score {{statusclass}}">
-            <span class="local-a11y508-score-value">{{score}}</span>
-            <span class="local-a11y508-score-label">{{str_score}}</span>
+            <span class="local-a11y508-score-value">{{score}}%</span>
+            <span class="local-a11y508-score-label">{{#str}}score, local_a11y508{{/str}}</span>
         </div>
-        <div class="local-a11y508-statusline">
-            <span class="local-a11y508-status {{statusclass}}">{{statustext}}</span>
-            &middot; {{str_lastrun}}: {{lastrun}}{{#lastrunby}} ({{str_lastrunby}}: {{lastrunby}}){{/lastrunby}}
-        </div>
-        <div class="local-a11y508-countline">
-            {{str_totalchecks}}: {{totalchecks}} &middot;
-            {{criticalcount}} {{str_criticalcount}} &middot;
-            {{majorcount}} {{str_majorcount}} &middot;
-            {{minorcount}} {{str_minorcount}} &middot;
-            {{manualcount}} {{str_manualcount}}
+        <div>
+            <p class="local-a11y508-statusline">
+                <span class="local-a11y508-status {{statusclass}}">{{statustext}}</span>
+                &middot; {{#str}}lastrun, local_a11y508{{/str}}: {{lastrun}}
+                {{#lastrunby}}&middot; {{#str}}lastrunby, local_a11y508{{/str}}: {{lastrunby}}{{/lastrunby}}
+            </p>
+            <p class="local-a11y508-countline">{{scoreexplain}}</p>
+            <ul class="local-a11y508-counts">
+                <li><strong>{{criticalcount}}</strong> {{#str}}criticalcount, local_a11y508{{/str}}</li>
+                <li><strong>{{majorcount}}</strong> {{#str}}majorcount, local_a11y508{{/str}}</li>
+                <li><strong>{{minorcount}}</strong> {{#str}}minorcount, local_a11y508{{/str}}</li>
+                <li><strong>{{manualcount}}</strong> {{#str}}manualcount, local_a11y508{{/str}}</li>
+            </ul>
         </div>
     </div>
 
-    {{#issues}}
-    <div class="local-a11y508-issue severity-{{severity}}">
-        <div class="local-a11y508-issue-head">
-            <strong>{{checkname}}</strong>
-            <span class="local-a11y508-tag">{{str_wcag}} {{wcag}}</span>
+    <h3>{{#str}}checkbreakdown, local_a11y508{{/str}}</h3>
+    {{#groups}}
+    <details class="local-a11y508-group severity-{{severity}}" {{#open}}open{{/open}}>
+        <summary>
+            <span class="local-a11y508-group-name">{{checkname}}</span>
+            <span class="local-a11y508-tag">{{#str}}wcag, local_a11y508{{/str}} {{wcag}}</span>
             <span class="local-a11y508-tag">{{severitytext}}</span>
-            <span class="local-a11y508-tag">{{itemtypeText}}</span>
+            <span class="local-a11y508-group-result">{{resulttext}}</span>
+        </summary>
+        <div class="local-a11y508-group-body">
+            {{#hasissues}}
+            <p class="local-a11y508-issue-fix"><strong>{{#str}}action, local_a11y508{{/str}}:</strong> {{remediation}}</p>
+            <table class="table table-sm generaltable local-a11y508-issues">
+                <caption class="sr-only visually-hidden">{{checkname}}</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">{{#str}}item, local_a11y508{{/str}}</th>
+                        <th scope="col">{{#str}}itemtype, local_a11y508{{/str}}</th>
+                        <th scope="col">{{#str}}finding, local_a11y508{{/str}}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {{#issues}}
+                    <tr>
+                        <td>{{#itemurl}}<a href="{{itemurl}}">{{itemname}}</a>{{/itemurl}}{{^itemurl}}{{itemname}}{{/itemurl}}</td>
+                        <td>{{itemtypetext}}</td>
+                        <td>{{description}}</td>
+                    </tr>
+                {{/issues}}
+                </tbody>
+            </table>
+            {{/hasissues}}
+            {{^hasissues}}
+            <p>{{#str}}checkpassed, local_a11y508{{/str}}</p>
+            {{/hasissues}}
         </div>
-        <div class="local-a11y508-issue-item">
-            {{#itemurl}}<a href="{{{itemurl}}}">{{itemname}}</a>{{/itemurl}}{{^itemurl}}{{itemname}}{{/itemurl}}
-        </div>
-        <p class="local-a11y508-issue-desc">{{description}}</p>
-        <p class="local-a11y508-issue-fix"><strong>{{str_action}}:</strong> {{remediation}}</p>
-    </div>
-    {{/issues}}
-
-    {{^issues}}
-    <p class="local-a11y508-noissues">{{str_noissues}}</p>
-    {{/issues}}
+    </details>
+    {{/groups}}
     {{/hasreport}}
 
     {{^hasreport}}
-    <p class="local-a11y508-noreport">{{str_noreport}}</p>
+    <p class="local-a11y508-noreport">{{#str}}nocoursereport, local_a11y508{{/str}}</p>
     {{/hasreport}}
 
+    {{#canrun}}
     <form action="{{formaction}}" method="post" class="local-a11y508-form">
         <input type="hidden" name="sesskey" value="{{sesskey}}">
         <input type="hidden" name="rerun" value="1">
-        <button type="submit" class="btn btn-secondary">{{runlabel}}</button>
+        <button type="submit" class="btn btn-primary">{{runlabel}}</button>
     </form>
+    {{/canrun}}
 
-    <p><a href="{{{backurl}}}">&laquo; {{str_back}}</a></p>
+    <p><a href="{{backurl}}">{{#str}}backtocourse, local_a11y508{{/str}}</a></p>
 </section>

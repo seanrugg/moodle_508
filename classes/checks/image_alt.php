@@ -40,24 +40,13 @@ class image_alt extends abstract_check {
         return 'img_alt';
     }
 
-    public static function analyze_html(string $html): array {
-        $dom = self::load_dom($html);
-        if ($dom === null) {
-            return [];
-        }
-        $xpath = self::get_xpath($dom);
+    public static function analyze(\DOMXPath $xpath): array {
         $issues = [];
-        $nodes = $xpath->query('//img[not(@alt)]');
-        if ($nodes === false) {
-            return [];
-        }
-        foreach ($nodes as $node) {
+        foreach ($xpath->query('//img[not(@alt)]') as $node) {
             /** @var \DOMElement $node */
             $src = $node->getAttribute('src');
-            $issues[] = [
-                'detail' => $src !== '' ? $src : '(image without a src attribute)',
-            ];
+            $issues[] = ['detail' => $src !== '' ? $src : '(image without a src attribute)'];
         }
-        return $issues;
+        return ['opportunities' => self::count($xpath, '//img'), 'issues' => $issues];
     }
 }

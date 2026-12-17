@@ -17,9 +17,9 @@
 /**
  * Course-level 508 compliance report.
  *
- * Shows the latest stored compliance run for a course: score, status,
- * issue counts, and every issue with a link to the content item that
- * needs fixing and the action needed to correct it.
+ * Shows the latest stored run for a course: the score, the status, and a
+ * collapsible group per check listing every item that failed with a link
+ * to where it is edited and the action needed to fix it.
  *
  * Usage: /local/a11y508/check.php?id=<courseid>
  *
@@ -36,6 +36,8 @@ if (!is_file($configpath)) {
 }
 require($configpath);
 
+use local_a11y508\checker;
+
 $courseid = required_param('id', PARAM_INT);
 $course = get_course($courseid);
 $context = context_course::instance($courseid);
@@ -43,84 +45,114 @@ $context = context_course::instance($courseid);
 require_login($course);
 require_capability('local/a11y508:view', $context);
 
-// Re-run the check when the form is submitted.
-if (data_submitted() && confirm_sesskey()) {
+$url = new moodle_url('/local/a11y508/check.php', ['id' => $courseid]);
+
+if (optional_param('rerun', 0, PARAM_BOOL) && confirm_sesskey()) {
     require_capability('local/a11y508:run', $context);
-    \local_a11y508\checker::run_course_check($courseid, $USER->id);
-    redirect(
-        new moodle_url('/local/a11y508/check.php', ['id' => $courseid]),
-        get_string('checkran', 'local_a11y508')
-    );
+    core_php_time_limit::raise(300);
+    checker::run_course_check($courseid, $USER->id);
+    redirect($url, get_string('checkran', 'local_a11y508'), null, \core\output\notification::NOTIFY_SUCCESS);
 }
 
-$run = \local_a11y508\checker::get_latest_run($courseid);
-
 $PAGE->set_context($context);
-$PAGE->set_url(new moodle_url('/local/a11y508/check.php', ['id' => $courseid]));
-$PAGE->set_title(get_string('pluginname', 'local_a11y508'));
-$PAGE->set_heading($course->fullname);
+$PAGE->set_url($url);
+$PAGE->set_pagelayout('report');
+$PAGE->set_title(get_string('coursereport', 'local_a11y508') . ': ' . format_string($course->shortname));
+$PAGE->set_heading(format_string($course->fullname));
 
-// Build the template data.
+$run = checker::get_latest_run($courseid);
+$canrun = has_capability('local/a11y508:run', $context);
+
 $templatedata = [
-    'courseid' => $courseid,
-    'coursename' => $course->fullname,
     'hasreport' => (bool) $run,
+    'canrun' => $canrun,
     'sesskey' => sesskey(),
-    'formaction' => (new moodle_url('/local/a11y508/check.php', ['id' => $courseid]))->out(false),
+    'formaction' => $url->out(false),
     'backurl' => (new moodle_url('/course/view.php', ['id' => $courseid]))->out(false),
-    'runlabel' => $run
-        ? get_string('reruncheck', 'local_a11y508')
-        : get_string('runcheck', 'local_a11y508'),
-    'str_noreport' => get_string('nocoursereport', 'local_a11y508'),
-    'str_noissues' => get_string('noissues', 'local_a11y508'),
-    'str_score' => get_string('score', 'local_a11y508'),
-    'str_lastrun' => get_string('lastrun', 'local_a11y508'),
-    'str_lastrunby' => get_string('lastrunby', 'local_a11y508'),
-    'str_totalchecks' => get_string('totalchecks', 'local_a11y508'),
-    'str_criticalcount' => get_string('criticalcount', 'local_a11y508'),
-    'str_majorcount' => get_string('majorcount', 'local_a11y508'),
-    'str_minorcount' => get_string('minorcount', 'local_a11y508'),
-    'str_manualcount' => get_string('manualcount', 'local_a11y508'),
-    'str_wcag' => get_string('wcag', 'local_a11y508'),
-    'str_action' => get_string('action', 'local_a11y508'),
-    'str_back' => get_string('backtocourse', 'local_a11y508'),
-    'score' => $run->score ?? null,
-    'status' => $run->status ?? '',
-    'statustext' => $run ? get_string($run->status, 'local_a11y508') : '',
-    'statusclass' => ($run && $run->status === 'compliant')
-        ? 'a11y508-compliant'
-        : 'a11y508-noncompliant',
-    'lastrun' => $run ? userdate($run->timemodified) : '',
-    'lastrunby' => '',
-    'totalchecks' => $run->totalchecks ?? 0,
-    'criticalcount' => $run->criticalcount ?? 0,
-    'majorcount' => $run->majorcount ?? 0,
-    'minorcount' => $run->minorcount ?? 0,
-    'manualcount' => $run->manualcount ?? 0,
-    'issues' => [],
+    'runlabel' => get_string($run ? 'reruncheck' : 'runcheck', 'local_a11y508'),
+    'groups' => [],
 ];
 
 if ($run) {
-    if (!empty($run->userid)) {
-        $runuser = \core_user::get_user($run->userid);
-        if ($runuser !== false) {
-            $templatedata['lastrunby'] = fullname($runuser);
-        }
+    $lastrunby = '';
+    if (!empty($run->userid) && ($runuser = \core_user::get_user($run->userid))) {
+        $lastrunby = fullname($runuser);
     }
-    foreach (\local_a11y508\checker::get_issues($run->id) as $issue) {
-        $templatedata['issues'][] = [
-            'checkname' => get_string('check_' . $issue->checkcode, 'local_a11y508'),
-            'wcag' => $issue->wcag,
-            'severity' => $issue->severity,
-            'severitytext' => get_string('severity_' . $issue->severity, 'local_a11y508'),
-            'itemtype' => $issue->itemtype,
-            'itemtypeText' => get_string('itemtype_' . $issue->itemtype, 'local_a11y508'),
-            'itemname' => $issue->itemname,
-            'itemurl' => $issue->itemurl,
-            'description' => $issue->description,
-            'remediation' => $issue->remediation,
+    $templatedata += [
+        'score' => $run->score,
+        'statustext' => get_string($run->status, 'local_a11y508'),
+        'statusclass' => $run->status === 'compliant' ? 'a11y508-compliant' : 'a11y508-noncompliant',
+        'lastrun' => userdate($run->timemodified),
+        'lastrunby' => $lastrunby,
+        'scoreexplain' => get_string('scoreexplain', 'local_a11y508', (object) [
+            'passed' => $run->totalchecks - $run->failedchecks,
+            'total' => $run->totalchecks,
+            'items' => $run->itemcount,
+        ]),
+        'criticalcount' => $run->criticalcount,
+        'majorcount' => $run->majorcount,
+        'minorcount' => $run->minorcount,
+        'manualcount' => $run->manualcount,
+    ];
+
+    // Check metadata: automated checks first, then manual-review checks.
+    $meta = [];
+    foreach (checker::CHECK_CLASSES as $class) {
+        $meta[$class::get_code()] = [
+            'wcag' => $class::get_wcag(),
+            'severity' => $class::get_severity(),
+            'automated' => $class::is_automated(),
         ];
     }
+    foreach (checker::MANUAL_CHECKS as $code => $m) {
+        $meta[$code] = $meta[$code] ?? ['wcag' => $m['wcag'], 'severity' => 'manual', 'automated' => false];
+    }
+
+    $stats = checker::get_check_stats($run->id);
+    $issuesbycheck = [];
+    foreach (checker::get_issues($run->id) as $issue) {
+        $issuesbycheck[$issue->checkcode][] = [
+            'itemname' => $issue->itemname,
+            'itemurl' => $issue->itemurl,
+            'itemtypetext' => get_string_manager()->string_exists('itemtype_' . $issue->itemtype, 'local_a11y508')
+                ? get_string('itemtype_' . $issue->itemtype, 'local_a11y508') : $issue->itemtype,
+            'description' => $issue->description,
+        ];
+    }
+
+    foreach ($meta as $code => $m) {
+        $opps = (int) ($stats[$code]->opportunities ?? 0);
+        $fails = count($issuesbycheck[$code] ?? []);
+        if (!$m['automated'] && $fails === 0) {
+            continue; // Nothing to review for this manual check.
+        }
+        if ($m['automated']) {
+            $resulttext = $opps === 0
+                ? get_string('resultnone', 'local_a11y508')
+                : get_string('resultauto', 'local_a11y508', (object) [
+                    'failed' => $fails, 'total' => $opps,
+                    'pct' => checker::compute_score($opps, $fails),
+                ]);
+        } else {
+            $resulttext = get_string('resultmanual', 'local_a11y508', $fails);
+        }
+        $templatedata['groups'][] = [
+            'code' => $code,
+            'checkname' => get_string('check_' . $code, 'local_a11y508'),
+            'wcag' => $m['wcag'],
+            'severity' => $m['severity'],
+            'severitytext' => get_string('severity_' . $m['severity'], 'local_a11y508'),
+            'resulttext' => $resulttext,
+            'remediation' => get_string('remediation_' . $code, 'local_a11y508'),
+            'hasissues' => $fails > 0,
+            'open' => false,
+            'issues' => $issuesbycheck[$code] ?? [],
+            'rank' => [checker::SEVERITY_RANK[$m['severity']] ?? 9, $fails === 0 ? 1 : 0],
+        ];
+    }
+    usort($templatedata['groups'], function ($a, $b) {
+        return $a['rank'] <=> $b['rank'];
+    });
 }
 
 echo $OUTPUT->header();
