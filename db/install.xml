@@ -20,7 +20,7 @@
       </FIELDS>
       <KEYS>
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
-        <KEY NAME="courseid" TYPE="float" FIELDS="courseid"/>
+        <KEY NAME="courseid" TYPE="foreign" FIELDS="courseid" REFTABLE="course" REFFIELDS="id"/>
       </KEYS>
     </TABLE>
     <TABLE NAME="local_a11y508_issues" COMMENT="Individual issues found by a compliance check run">
@@ -41,7 +41,7 @@
       <KEYS>
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
         <KEY NAME="runid" TYPE="foreign" FIELDS="runid" REFTABLE="local_a11y508_runs" REFFIELDS="id"/>
-        <KEY NAME="courseid" TYPE="float" FIELDS="courseid"/>
+        <KEY NAME="courseid" TYPE="foreign" FIELDS="courseid" REFTABLE="course" REFFIELDS="id"/>
       </KEYS>
     </TABLE>
   </TABLES>

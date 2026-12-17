@@ -165,7 +165,7 @@ class checker {
         $budget = $budgetseconds > 0 ? $budgetseconds : (int) ($defaults['run_budget_seconds'] ?? 120);
         $start = microtime(true);
 
-        $courseids = $DB->get_fieldset_select('course', 'id', 'id > 1 ORDER BY id');
+        $courseids = $DB->get_fieldset_sql('SELECT id FROM {course} WHERE id <> :siteid ORDER BY id', ['siteid' => SITEID]);
         $processed = 0;
         $remaining = 0;
         foreach ($courseids as $courseid) {
@@ -189,12 +189,10 @@ class checker {
     public static function get_latest_run(int $courseid): ?\stdClass {
         global $DB;
 
-        $sql = "SELECT *
-                  FROM {local_a11y508_runs}
-                 WHERE courseid = :courseid
-              ORDER BY id DESC
-              LIMIT 1";
-        $run = $DB->get_record_sql($sql, ['courseid' => $courseid]);
+        // Use limitnum rather than LIMIT so the query works on every DB
+        // driver Moodle supports (MSSQL and Oracle have no LIMIT clause).
+        $runs = $DB->get_records('local_a11y508_runs', ['courseid' => $courseid], 'id DESC', '*', 0, 1);
+        $run = reset($runs);
         return $run ?: null;
     }
 
@@ -230,9 +228,14 @@ class checker {
                           FROM {local_a11y508_runs}
                       GROUP BY courseid) t
                     ON t.maxid = r.id";
-        $runs = $DB->get_records_sql($sql);
+        // get_records_sql() keys rows by the first column (the run id), so
+        // re-key by course id before looking runs up per course.
+        $runs = [];
+        foreach ($DB->get_records_sql($sql) as $run) {
+            $runs[$run->courseid] = $run;
+        }
 
-        $courses = $DB->get_records_select('course', 'id > 1', [], 'fullname ASC');
+        $courses = $DB->get_records_select('course', 'id <> :siteid', ['siteid' => SITEID], 'fullname ASC');
 
         $result = [];
         foreach ($courses as $course) {
@@ -320,7 +323,7 @@ class checker {
                   JOIN {course_modules} cm ON cm.instance = p.id
                   JOIN {modules} m ON m.id = cm.module
                  WHERE m.name = 'page'
-                   AND cm.courseid = :courseid
+                   AND cm.course = :courseid
                    AND cm.deletioninprogress = 0
                    AND p.contentformat = :format
                    AND p.content <> ''";
@@ -358,16 +361,21 @@ class checker {
         $mediaexts = $defaults['media_extensions'] ?? [];
         $issues = [];
 
+        // The File resource is mod_resource; its files live in the module
+        // context, component mod_resource, filearea content. Directory
+        // entries have filename '.' and are skipped.
         $sql = "SELECT f.id, f.filename, cm.id AS cmid
                   FROM {files} f
-                  JOIN {context} cx ON cx.id = f.contextid
+                  JOIN {context} cx ON cx.id = f.contextid AND cx.contextlevel = :ctxlevel
                   JOIN {course_modules} cm ON cm.id = cx.instanceid
                   JOIN {modules} m ON m.id = cm.module
-                 WHERE m.name = 'file'
-                   AND cm.courseid = :courseid
+                 WHERE m.name = 'resource'
+                   AND cm.course = :courseid
                    AND cm.deletioninprogress = 0
-                   AND f.filepath <> '/'";
-        $records = $DB->get_records_sql($sql, ['courseid' => $courseid]);
+                   AND f.component = 'mod_resource'
+                   AND f.filearea = 'content'
+                   AND f.filename <> '.'";
+        $records = $DB->get_records_sql($sql, ['courseid' => $courseid, 'ctxlevel' => CONTEXT_MODULE]);
 
         foreach ($records as $record) {
             $ext = strtolower(pathinfo($record->filename, PATHINFO_EXTENSION));

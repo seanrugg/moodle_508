@@ -28,15 +28,13 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-defined('MOODLE_INTERNAL') || die();
-
 // Moodle 4.5-5.0 keep plugins under local/; Moodle 5.1+ moved them under
 // public/. Support both layouts.
 $configpath = __DIR__ . '/../../config.php';
 if (!is_file($configpath)) {
     $configpath = __DIR__ . '/../../../config.php';
 }
-require_once($configpath);
+require($configpath);
 
 $courseid = required_param('id', PARAM_INT);
 $course = get_course($courseid);
